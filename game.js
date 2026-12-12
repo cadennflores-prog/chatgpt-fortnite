@@ -736,7 +736,7 @@ function endMatch(won,msg){gameOver=true;started=false;document.body.classList.r
 // shots, draws the other players, and reports when a remote bullet hits the local player.
 // If the page is hosted somewhere that cannot run server.js (Vercel, Netlify, GitHub Pages...), put the address of
 // your separately hosted game server here, e.g. 'wss://dropzone-royale.onrender.com/ws'. Leave '' when server.js serves the page.
-const MP_SERVER_URL='';
+const MP_SERVER_URL='wss://chatgpt-fortnite.onrender.com/ws';
 function mpServerUrl(){
  let url=MP_SERVER_URL;
  try{const q=new URLSearchParams(location.search).get('server');if(q)url=q}catch(e){}
