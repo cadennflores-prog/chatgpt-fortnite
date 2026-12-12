@@ -148,3 +148,11 @@ SKIN SHOP UPDATE
 - Coins are earned by playing: 20 per match, 10 per elimination, 100 for a win. New players start with 250 coins.
 - Coins, owned skins and the equipped skin are saved in this browser (localStorage). They are cosmetic only and are not cheat-proof; there is no real-money payment.
 - In multiplayer your equipped skin is sent to the server so other players see it (server.js now honours the chosen skin; redeploy it).
+
+
+MULTIPLAYER BOT-FILL VOTE
+- In the online lobby, players vote YES or NO on "Fill empty slots with bots?" (click the same button again to clear your vote).
+- Bots are used when YES votes outnumber NO votes. The match can then start even with fewer than MIN_PLAYERS (a lone player can start a bot match).
+- Bots fill the match up to BOT_FILL_TO players (default = MAX_PLAYERS, 16). The vote tally updates live and the countdown adjusts when votes change.
+- Bots are simulated by server.js (wander, chase, strafe, shoot, flee the storm). Bots do not collide with trees/huts, because the server has no scenery data.
+- The match ends when all real players are eliminated, or when one fighter remains. Redeploy server.js AND game.js/index.html/style.css together.

@@ -816,6 +816,7 @@ function mpServerUrl(){
 }
 const MP={ws:null,serverV:1,active:false,me:0,players:new Map(),sid:0,sendTimer:0,zr:ZONE_START_RADIUS,aliveCount:1};
 const mpBtn=document.querySelector('#mpBtn'),mpName=document.querySelector('#mpName'),mpLobby=document.querySelector('#mpLobby'),mpStatus=document.querySelector('#mpStatus'),mpLeave=document.querySelector('#mpLeave');
+const voteYes=document.querySelector('#voteYes'),voteNo=document.querySelector('#voteNo'),voteTally=document.querySelector('#voteTally');
 try{mpName.value=localStorage.getItem('dropzoneName')||''}catch(e){}
 const mpTmpOrigin=new THREE.Vector3(),mpTmpDir=new THREE.Vector3();
 const mpR=v=>Math.round(v*100)/100;
@@ -823,13 +824,17 @@ const mpEsc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 function mpSend(obj){if(MP.ws&&MP.ws.readyState===1)MP.ws.send(JSON.stringify(obj))}
 function mpSendShot(o,d){mpSend({t:'shoot',sid:++MP.sid,o:[mpR(o.x),mpR(o.y),mpR(o.z)],d:[Math.round(d.x*1000)/1000,Math.round(d.y*1000)/1000,Math.round(d.z*1000)/1000]})}
 function mpReportHit(q){mpSend({t:'hit',s:q.sid,i:q.bi})}
+function mpVoteUi(){voteYes.classList.toggle('is-on',MP.vote===true);voteNo.classList.toggle('is-on',MP.vote===false)}
+function mpCastVote(v){MP.vote=MP.vote===v?null:v;mpSend({t:'vote',v:MP.vote});mpVoteUi()}
+function mpVoteTally(m){voteTally.textContent='YES '+(m.yb|0)+' · NO '+(m.nb|0)+(m.bots?' · BOTS ON':'')}
+voteYes.addEventListener('click',()=>mpCastVote(true));voteNo.addEventListener('click',()=>mpCastVote(false));
 function mpShowMenu(){mpLobby.style.display='none';mpLeave.textContent='LEAVE LOBBY';startBtn.style.display='inline-block';mpBtn.style.display='block';mpName.style.display='block';shopBtn.style.display='block'}
 function mpFail(text){MP.ws=null;mpStatus.textContent=text;mpLeave.textContent='BACK'}
 function mpJoin(){
  if(MP.ws||started)return;
  try{localStorage.setItem('dropzoneName',mpName.value)}catch(e){}
  startBtn.style.display='none';mpBtn.style.display='none';mpName.style.display='none';shopBtn.style.display='none';mpLobby.style.display='block';
- mpStatus.textContent='Connecting to server…';
+ mpStatus.textContent='Connecting to server…';MP.vote=null;mpVoteUi();mpVoteTally({});
  const help='Could not reach the multiplayer server. Locally: run "node server.js" and open http://localhost:8080. Online: the game server must run on a Node host (not Vercel) and MP_SERVER_URL in game.js must point to it.';
  if(!MP_SERVER_URL&&(location.protocol==='file:'||!location.host)){mpFail(help);return}
  let ws;
@@ -877,7 +882,7 @@ function mpHandle(m){
  switch(m.t){
   case 'hello':MP.me=m.id;MP.serverV=m.v||1;break;
   case 'lobby':{
-   const when=m.in>=0?'Match starts in <b>'+m.in+'s</b>':'Waiting for players (need '+m.min+' to start)';
+   const when=(m.in>=0?'Match starts in <b>'+m.in+'s</b>':'Waiting for players (need '+m.min+' to start, or vote for bots)')+(m.bots?'<br>Bots will fill the empty slots (up to '+m.fill+' total)':'');mpVoteTally(m);
    mpStatus.innerHTML='<b>'+m.n+'</b> / '+m.max+' players in lobby<br>'+when+(MP.serverV<2?'<br><small style="color:#ffb36b">The game server is outdated: other players will not see your skin until server.js is redeployed.</small>':'');break}
   case 'start':mpStart(m);break;
   case 'snap':
