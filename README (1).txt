@@ -105,3 +105,13 @@ STATIC PROP INSTANCING UPDATE
 - Static collisions remain in the existing obstacle system and are not tied to render instances.
 - Instanced batches are split by world chunk so the WORLD CHUNKS setting continues to cull distant scenery.
 - The current game does not include player-built walls/ramps or fence props; those can use the same instancing approach if those systems are added later.
+
+
+DAY / NIGHT CYCLE UPDATE
+- Added a continuous six-minute in-game day/night cycle with smooth dawn and dusk transitions.
+- Daylight uses a moving warm sun, brighter blue sky and ambient fill.
+- Night uses a deep blue-black sky and fog with softened blue moonlight; the scene stays dark but silhouettes and the ground remain visible.
+- Real-time shadows turn on during daylight and fully switch off at night.
+- Daylight shadow maps are refreshed on a short interval rather than every rendered frame.
+- Only major scenery/building batches cast shadows; small details, grass, bushes, crates, barrels and bullets remain shadow-free. The ground and nearby characters can receive shadows. Only the local player casts a dynamic character shadow; bots receive shadows but do not each add a separate shadow pass.
+- Added a DAY/NIGHT indicator to the HUD. The cycle advances during active gameplay and pauses while the match is paused or in menus.

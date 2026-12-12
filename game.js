@@ -38,14 +38,23 @@ function applyRenderResolution(force=false){
  }
 }
 applyRenderResolution(true);
-renderer.shadowMap.enabled=false;
+renderer.shadowMap.enabled=true;
+// Daylight shadows refresh on a short timer; they are fully disabled at night.
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9ad8ec);scene.fog=new THREE.Fog(0x9ad8ec,95*MAP_SCALE,195*MAP_SCALE);
 const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,240*MAP_SCALE);
 const clock=new THREE.Clock();
-scene.add(new THREE.HemisphereLight(0xdaf3ff,0x49634d,2.15));
-const sun=new THREE.DirectionalLight(0xfff1d5,2.1);sun.position.set(-45,75,30);sun.castShadow=false;scene.add(sun);
+const hemisphere=new THREE.HemisphereLight(0xdaf3ff,0x49634d,2.15);scene.add(hemisphere);
+const sun=new THREE.DirectionalLight(0xffe3bf,2.1);sun.position.set(-45,75,30);sun.castShadow=true;sun.target.position.set(0,0,0);scene.add(sun,sun.target);
+// A soft blue moon fill keeps silhouettes readable without washing out the night.
+const moon=new THREE.DirectionalLight(0x9bbaff,.0);moon.position.set(-45,65,-35);scene.add(moon,moon.target);
+const daylightShadowResolution=(coarsePointer||performanceMode)?512:1024;
+sun.shadow.mapSize.set(daylightShadowResolution,daylightShadowResolution);
+sun.shadow.camera.left=-88;sun.shadow.camera.right=88;sun.shadow.camera.top=88;sun.shadow.camera.bottom=-88;sun.shadow.camera.near=.5;sun.shadow.camera.far=285;sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.bias=-.00018;sun.shadow.normalBias=.025;sun.shadow.radius=2;
 
 const mat=(color,roughness=.85,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
 const groundMat=mat(0x57945c),trunkMat=mat(0x70472d),leafMat=mat(0x23784a),leaf2Mat=mat(0x348d55),rockMat=mat(0x7d8b8b),rockLight=mat(0xa6b6ae),darkMat=mat(0x203246),skinMat=mat(0xf0bd91),blueMat=mat(0x31b9dd,.55),redMat=mat(0xd95555,.65),gunMat=mat(0x293747,.4,.35),goldMat=mat(0xffd451,.42,.1);
@@ -70,6 +79,9 @@ function addChunkedInstances(geometry,material,matrices,isDetail=false){
   const mesh=new THREE.InstancedMesh(geometry,material,bucket.matrices.length);
   for(let i=0;i<bucket.matrices.length;i++)mesh.setMatrixAt(i,bucket.matrices[i]);
   mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.frustumCulled=true;
+  // Large scenery/building batches cast and receive daylight shadows. Small detail
+  // batches (grass, bushes, crates, trim) stay shadow-free to protect mobile FPS.
+  mesh.castShadow=!isDetail;mesh.receiveShadow=!isDetail;mesh.userData.dayShadowEligible=!isDetail;
   chunkRoot(bucket.x,bucket.z,isDetail).add(mesh);
  }
 }
@@ -98,7 +110,7 @@ const weaponSurface=new THREE.MeshStandardMaterial({map:gunTexture,color:0xfffff
 const weaponPlainSurface=weaponSurface.clone();weaponPlainSurface.vertexColors=false;
 const weaponMetal= new THREE.MeshStandardMaterial({color:0x69747d,roughness:.34,metalness:.82});
 
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(MAP_SIZE,MAP_SIZE),detailedGroundMat);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(MAP_SIZE,MAP_SIZE),detailedGroundMat);ground.rotation.x=-Math.PI/2;ground.castShadow=false;ground.receiveShadow=true;scene.add(ground);
 // Subtle ground grid and distant terrain landmarks.
 const grid=new THREE.GridHelper(MAP_SIZE,66,0xffffff,0xffffff);grid.position.y=.025;grid.material.transparent=true;grid.material.opacity=.09;scene.add(grid);
 const worldEdge=new THREE.Mesh(new THREE.CylinderGeometry(WORLD_BORDER_RADIUS,WORLD_BORDER_RADIUS,8,64,1,true),new THREE.MeshBasicMaterial({color:0x507a87,side:THREE.DoubleSide}));worldEdge.position.y=3;scene.add(worldEdge);
@@ -290,7 +302,7 @@ function makeCharacter(isBot=false,skinIndex=0){
  const standard=(color,roughness=.72,metalness=.04)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
  const suit=standard(p.suit),pants=standard(p.pants),armor=standard(p.armor),accent=standard(p.accent),gear=standard(p.gear),helmet=standard(p.helmet),skin=standard(p.skin),dark=standard(0x202b36),bootMat=standard(0x17212b),gunMatLocal=standard(0x293747,.4,.35),visor=standard(0x102b3b,.35,.25);
  const addMesh=(parent,geo,material,pos=[0,0,0],rot=[0,0,0])=>{
-  const mesh=new THREE.Mesh(geo,material);mesh.position.set(...pos);mesh.rotation.set(...rot);parent.add(mesh);return mesh;
+  const mesh=new THREE.Mesh(geo,material);mesh.position.set(...pos);mesh.rotation.set(...rot);mesh.castShadow=false;mesh.receiveShadow=true;parent.add(mesh);return mesh;
  };
  const torso=new THREE.Group();torso.position.y=0;g.add(torso);
  addMesh(torso,characterGeo.body,suit,[0,1.3,0]);
@@ -357,6 +369,16 @@ function setBotLOD(group,useLowDetail){
  parts.group.visible=useLowDetail;
 }
 const player={group:makeCharacter(false),pos:new THREE.Vector3(0,0,0),health:100,shield:50,ammo:30,maxAmmo:30,reload:0,cooldown:0,invuln:0,kills:0,moveAmount:0,aiming:false,fireAnim:0,hitReact:0};
+// Only the local player casts a moving character shadow; the 48 bots receive
+// scene shadows but do not each add another shadow-caster draw pass.
+const playerRig=player.group.userData.rig;
+player.group.traverse(o=>{
+ if(!o.isMesh||o===playerRig.shadow)return;
+ let ancestor=o,isWeaponPart=false;
+ while(ancestor&&ancestor!==player.group){if(ancestor===playerRig.weapon){isWeaponPart=true;break;}ancestor=ancestor.parent;}
+ if(!isWeaponPart)o.castShadow=true;
+});
+playerRig.shadow.castShadow=false;playerRig.shadow.receiveShadow=false;
 const BOT_COUNT=48; // 48 AI rivals plus the human player: 49 combatants total.
 const bots=[];const bullets=[];const pickups=[];
 const bulletGeo=new THREE.SphereGeometry(.14,6,6),MAX_ACTIVE_BULLETS=192;
@@ -370,17 +392,49 @@ function makePickup(type,x,z){const group=new THREE.Group();group.position.set(x
 for(let i=0;i<50;i++){let x,z;do{x=rand(-PLAYABLE_EDGE*.83,PLAYABLE_EDGE*.83);z=rand(-PLAYABLE_EDGE*.83,PLAYABLE_EDGE*.83)}while(!pointClear(x,z,9)||Math.hypot(x,z)>PLAYABLE_EDGE-12);makePickup(['health','shield','ammo'][Math.floor(Math.random()*3)],x,z)}
 function chunkIsNear(cx,cz,playerChunkX,playerChunkZ){return Math.abs(cx-playerChunkX)<=chunkDistance&&Math.abs(cz-playerChunkZ)<=chunkDistance}
 let chunkCullTimer=0;
+// Reusable camera-frustum helpers: avoid allocating vectors/spheres every cull pass.
+const worldCullFrustum=new THREE.Frustum();
+const cullProjectionView=new THREE.Matrix4();
+const cullCenter=new THREE.Vector3();
+const cullSphere=new THREE.Sphere(new THREE.Vector3(),38);
+const botCullSphere=new THREE.Sphere(new THREE.Vector3(),2.35);
+function chunkInView(root,playerChunkX,playerChunkZ,viewRadiusSq){
+ const cx=root.userData.chunkX,cz=root.userData.chunkZ;
+ if(!chunkIsNear(cx,cz,playerChunkX,playerChunkZ))return false;
+ cullCenter.set(-MAP_HALF_SIZE+(cx+.5)*WORLD_CHUNK_SIZE,7,-MAP_HALF_SIZE+(cz+.5)*WORLD_CHUNK_SIZE);
+ const dx=cullCenter.x-player.pos.x,dz=cullCenter.z-player.pos.z;
+ // Include the chunk's bounding radius so large trees/buildings at its edge do not pop out.
+ if(dx*dx+dz*dz>viewRadiusSq+38*38)return false;
+ cullSphere.center.copy(cullCenter);
+ return worldCullFrustum.intersectsSphere(cullSphere);
+}
 function updateChunkVisibility(force=false){
  const px=chunkCoord(player.pos.x),pz=chunkCoord(player.pos.z);
- for(const root of sceneryChunks.values())root.visible=chunkIsNear(root.userData.chunkX,root.userData.chunkZ,px,pz);
- for(const root of detailChunks.values())root.visible=chunkIsNear(root.userData.chunkX,root.userData.chunkZ,px,pz);
- for(const b of bots){if(b.group)b.group.visible=chunkIsNear(chunkCoord(b.pos.x),chunkCoord(b.pos.z),px,pz)}
- for(const p of pickups){if(p.group)p.group.visible=!p.taken&&chunkIsNear(chunkCoord(p.x),chunkCoord(p.z),px,pz)}
- // Fade the world near the edge of the selected chunk range to hide pop-in.
- const viewRadius=(chunkDistance+1.15)*WORLD_CHUNK_SIZE;
+ // Fade and cull at the selected chunk distance, but keep a little overlap to avoid pop-in.
+ const viewRadius=(chunkDistance+1.15)*WORLD_CHUNK_SIZE,viewRadiusSq=viewRadius*viewRadius;
+ camera.far=Math.max(100,Math.min(240*MAP_SCALE,viewRadius*1.55));camera.updateProjectionMatrix();
+ // The camera has already been updated for this frame; build its world-space frustum once.
+ camera.updateMatrixWorld(true);
+ cullProjectionView.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+ worldCullFrustum.setFromProjectionMatrix(cullProjectionView);
+ for(const root of sceneryChunks.values())root.visible=chunkInView(root,px,pz,viewRadiusSq);
+ for(const root of detailChunks.values())root.visible=chunkInView(root,px,pz,viewRadiusSq);
+ // Bots outside the view distance OR camera frustum are not submitted for rendering.
+ // Their lightweight combat/zone simulation continues in updateBots/updateZone.
+ for(const b of bots){
+  if(!b.group)continue;
+  const dx=b.pos.x-player.pos.x,dz=b.pos.z-player.pos.z;
+  if(dx*dx+dz*dz>viewRadiusSq){b.group.visible=false;continue;}
+  botCullSphere.center.set(b.pos.x,b.pos.y+1.2,b.pos.z);
+  b.group.visible=worldCullFrustum.intersectsSphere(botCullSphere);
+ }
+ for(const p of pickups){
+  if(!p.group)continue;
+  const dx=p.x-player.pos.x,dz=p.z-player.pos.z;
+  p.group.visible=!p.taken&&dx*dx+dz*dz<=viewRadiusSq;
+ }
  scene.fog.near=Math.max(18,viewRadius*.48);
  scene.fog.far=Math.max(scene.fog.near+24,Math.min(195*MAP_SCALE,viewRadius*1.3));
- camera.far=Math.max(100,Math.min(240*MAP_SCALE,viewRadius*1.55));camera.updateProjectionMatrix();
  grid.visible=chunkDistance>=5;worldEdge.visible=chunkDistance>=6;
  chunkCullTimer=0;
 }
@@ -449,7 +503,7 @@ function applyChunkDistance(save=true){
  if(save){try{localStorage.setItem('dropzoneChunkDistance',String(chunkDistance))}catch(e){}}
 }
 chunkSlider.addEventListener('input',()=>applyChunkDistance(true));
-function applyPerformanceMode(){MAX_RENDER_PIXELS=performanceMode?(coarsePointer?1650000:2650000):(coarsePointer?2100000:3500000);adaptiveQualityScale=1;lowFpsSamples=0;highFpsSamples=0;applyRenderResolution(true);performanceToggle.classList.toggle('is-on',performanceMode);performanceToggle.setAttribute('aria-pressed',String(performanceMode));performanceState.textContent=performanceMode?'ON':'OFF';performanceDescription.textContent=performanceMode?'Performance Boost is ON: lower render pixel budget and earlier distant-bot detail reduction for smoother play.':'Performance Boost is OFF: higher render resolution and more nearby bot detail.';try{localStorage.setItem('dropzonePerformanceMode',String(performanceMode))}catch(e){}}
+function applyPerformanceMode(){MAX_RENDER_PIXELS=performanceMode?(coarsePointer?1650000:2650000):(coarsePointer?2100000:3500000);adaptiveQualityScale=1;lowFpsSamples=0;highFpsSamples=0;applyRenderResolution(true);const shadowSize=(coarsePointer||performanceMode)?512:1024;if(sun.shadow.mapSize.x!==shadowSize){sun.shadow.mapSize.set(shadowSize,shadowSize);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}sun.shadow.needsUpdate=true;}performanceToggle.classList.toggle('is-on',performanceMode);performanceToggle.setAttribute('aria-pressed',String(performanceMode));performanceState.textContent=performanceMode?'ON':'OFF';performanceDescription.textContent=performanceMode?'Performance Boost is ON: lower render pixel budget and earlier distant-bot detail reduction for smoother play.':'Performance Boost is OFF: higher render resolution and more nearby bot detail.';try{localStorage.setItem('dropzonePerformanceMode',String(performanceMode))}catch(e){}}
 performanceToggle.addEventListener('click',()=>{performanceMode=!performanceMode;applyPerformanceMode()});
 mobileFullscreenButton.addEventListener('click',toggleMobileFullscreen);
 document.addEventListener('fullscreenchange',updateMobileFullscreenControl);
@@ -624,8 +678,11 @@ function updateBots(dt){
   if(motion.lengthSq()>0){motion.normalize().multiplyScalar(5.1*dt);const next=b.nextScratch.copy(b.pos).add(motion);collideWorld(next,.75);b.pos.copy(next);b.group.position.copy(b.pos)}
   if(target){const faceYaw=Math.atan2(-dir.x,-dir.z),turn=Math.atan2(Math.sin(faceYaw-b.group.rotation.y),Math.cos(faceYaw-b.group.rotation.y));b.group.rotation.y+=turn*Math.min(1,dt*9);}
   const botRig=b.group.userData.rig;botRig.phase+=dt*(motion.lengthSq()>0?10.2:1.4);const botRun=target&&distance>22*MAP_SCALE?0.45:0;
-  if(!b.group.userData.lowLod)animateCharacter(b.group,dt,motion.lengthSq()>0?1:0,botRun,b.fireAnim||0,0,b.strafe*.42,b.hitReact||0);
-  else b.group.userData.lodParts.group.position.y=motion.lengthSq()>0?Math.abs(Math.sin(botRig.phase))*0.035:0;
+  // Keep combat and movement active for every bot, but skip off-screen rig animation.
+  if(b.group.visible){
+   if(!b.group.userData.lowLod)animateCharacter(b.group,dt,motion.lengthSq()>0?1:0,botRun,b.fireAnim||0,0,b.strafe*.42,b.hitReact||0);
+   else b.group.userData.lodParts.group.position.y=motion.lengthSq()>0?Math.abs(Math.sin(botRig.phase))*0.035:0;
+  }
   b.fireAnim=Math.max(0,(b.fireAnim||0)-dt*6);b.hitReact=Math.max(0,(b.hitReact||0)-dt*4);
   b.fire-=dt;if(target&&distance<43*MAP_SCALE&&b.fire<=0){fireBot(b,target);b.fire=rand(1.0,1.8)}
   if(b.hitFlash>0)b.hitFlash-=dt;
@@ -652,12 +709,55 @@ function drawMinimap(){const c=mctx,w=304,h=304,scale=MINIMAP_WORLD_SCALE;c.clea
 function endMatch(won){gameOver=true;started=false;document.querySelector('#mobileControls').style.display='none';document.exitPointerLock?.();overlay.style.display='grid';document.querySelector('.eyebrow').textContent=won?'CHAMPION':'MATCH OVER';document.querySelector('h1').innerHTML=won?'VICTORY<br><span>ROYALE</span>':'GAME<br><span>OVER</span>';subtitle.innerHTML=(won?'You survived the drop and cleared the arena.':'The arena got the better of you this time.')+'<br><b>Eliminations: '+player.kills+'</b>';startBtn.textContent='PLAY AGAIN';}
 
 const fpsValueEl=document.querySelector('#fpsValue');
+const worldTimeValue=document.querySelector('#worldTimeValue');
+// A full in-game day/night cycle lasts six minutes. The match begins in daylight.
+const DAY_CYCLE_SECONDS=360;
+let dayCycleElapsed=0,shadowRefreshTimer=0,shadowsActive=true,worldLabelTimer=0;
+const daySky=new THREE.Color(0x9ad8ec),nightSky=new THREE.Color(0x101a30);
+const dayFog=new THREE.Color(0x9ad8ec),nightFog=new THREE.Color(0x17243a);
+const dayHemisphere=new THREE.Color(0xdaf3ff),nightHemisphere=new THREE.Color(0x53678f);
+const dayGroundLight=new THREE.Color(0x49634d),nightGroundLight=new THREE.Color(0x171e32);
+const smooth01=v=>{v=THREE.MathUtils.clamp(v,0,1);return v*v*(3-2*v)};
+function updateDayNight(dt){
+ dayCycleElapsed+=dt;
+ const phase=(.34+dayCycleElapsed/DAY_CYCLE_SECONDS)%1;
+ const daylight=smooth01((phase-.16)/.14)*(1-smooth01((phase-.70)/.14));
+ // Smoothly blend sky, fog, and ambient lighting so sunrise/sunset do not pop.
+ scene.background.lerpColors(nightSky,daySky,daylight);
+ scene.fog.color.lerpColors(nightFog,dayFog,daylight);
+ hemisphere.color.lerpColors(nightHemisphere,dayHemisphere,daylight);
+ hemisphere.groundColor.lerpColors(nightGroundLight,dayGroundLight,daylight);
+ hemisphere.intensity=THREE.MathUtils.lerp(.52,2.15,daylight);
+ sun.intensity=2.1*daylight;
+ moon.intensity=.43*(1-daylight);
+ // Move the sun from one horizon to the other; its target follows the player
+ // so the local shadow area stays useful on the expanded island.
+ const angle=phase*Math.PI*2-Math.PI/2;
+ const sunHeight=Math.sin(angle);
+ sun.target.position.set(player.pos.x,0,player.pos.z);
+ sun.position.set(player.pos.x-Math.cos(angle)*122,player.pos.y+Math.max(18,sunHeight*112),player.pos.z+42);
+ sun.shadow.camera.updateProjectionMatrix();
+ const wantShadows=daylight>.28;
+ if(wantShadows!==shadowsActive){
+  shadowsActive=wantShadows;
+  renderer.shadowMap.enabled=wantShadows;
+  sun.castShadow=wantShadows;
+  if(wantShadows){renderer.shadowMap.needsUpdate=true;sun.shadow.needsUpdate=true;}
+  else{renderer.shadowMap.needsUpdate=false;sun.shadow.needsUpdate=false;}
+ }
+ // Shadow maps update about 7 times per second in daylight. This keeps moving
+ // player shadows reasonably current without paying for a full shadow pass per frame.
+ shadowRefreshTimer+=dt;
+ if(wantShadows&&shadowRefreshTimer>=.14){renderer.shadowMap.needsUpdate=true;sun.shadow.needsUpdate=true;shadowRefreshTimer=0;}
+ worldLabelTimer+=dt;
+ if(worldTimeValue&&worldLabelTimer>=.35){worldTimeValue.textContent=daylight>.22?'DAY':'NIGHT';worldTimeValue.dataset.period=daylight>.22?'day':'night';worldLabelTimer=0;}
+}
 let fpsFrameCount=0,fpsLastSample=performance.now();
 function animate(){
  requestAnimationFrame(animate);
  const dt=Math.min(clock.getDelta(),.04);
  if(started&&!paused&&!gameOver){
-  updatePlayer(dt);updateBots(dt);rebuildBotGrid();updateBullets(dt);updatePickups(dt);updateZone(dt);updateCamera(dt);
+  updateDayNight(dt);updatePlayer(dt);updateBots(dt);rebuildBotGrid();updateBullets(dt);updatePickups(dt);updateZone(dt);updateCamera(dt);
   chunkCullTimer+=dt;if(chunkCullTimer>=.24)updateChunkVisibility();
   uiAccumulator+=dt;if(uiAccumulator>=.18){updateHUD();drawMinimap();uiAccumulator=0;}
   if(toastLeft>0){toastLeft-=dt;if(toastLeft<=0)toastEl.textContent=''}
