@@ -244,3 +244,8 @@ body.lobbyMode #friendsPanel.open{display:block;position:fixed;top:calc(max(12px
 .renameRow input{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid #54e6ff44;background:#06121f;color:#fff;font-size:13px;letter-spacing:.08em}
 .renameRow button{width:auto;margin:0;padding:10px 14px;font-size:12px;letter-spacing:.12em;border-radius:10px;border:1px solid #54e6ff55;background:#143a57;color:#eafaff;box-shadow:none;cursor:pointer}
 .renameRow input:disabled,.renameRow button:disabled{opacity:.5;cursor:default}
+
+/* friends: shared names are told apart by a #TAG */
+.fpTag{font-style:normal;margin-left:5px;font-size:10px;font-weight:900;letter-spacing:.1em;color:#7fa6bd}
+#fpMe .fpTag{font-size:11px;color:#8defff}
+.fpHint{margin-top:5px;font-size:10px;letter-spacing:.02em;line-height:1.45;color:#8ea9bb}

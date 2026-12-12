@@ -977,58 +977,81 @@ function updateDayNight(dt){
  if(worldTimeValue&&worldLabelTimer>=.35){worldTimeValue.textContent=daylight>.22?'DAY':'NIGHT';worldTimeValue.dataset.period=daylight>.22?'day':'night';worldLabelTimer=0;}
 }
 let fpsFrameCount=0,fpsLastSample=performance.now();
-// ---------- FRIENDS: usernames + friend list (needs server.js v3) ----------
+// ---------- FRIENDS: accounts + friend list (needs server.js v4) ----------
 const fpBtn=document.querySelector('#friendsBtn'),fpBadge=document.querySelector('#friendsBadge'),fpPanel=document.querySelector('#friendsPanel'),fpClaim=document.querySelector('#fpClaim'),fpUserInput=document.querySelector('#fpUserInput'),fpClaimBtn=document.querySelector('#fpClaimBtn'),fpMe=document.querySelector('#fpMe'),fpAdd=document.querySelector('#fpAdd'),fpAddInput=document.querySelector('#fpAddInput'),fpAddBtn=document.querySelector('#fpAddBtn'),fpMsg=document.querySelector('#fpMsg'),fpList=document.querySelector('#fpList');
 const renameInput=document.querySelector('#renameInput'),renameBtn=document.querySelector('#renameBtn'),renameInfo=document.querySelector('#renameInfo'),renameMsg=document.querySelector('#renameMsg');
 const USER_RE=/^[A-Za-z0-9_.-]{3,16}$/;
-const SOC={ws:null,ok:false,user:'',data:null,retry:0,timer:0,old:false};
+// last = time of the newest message from the server. The server re-sends the friend list every ~10 s, so silence for
+// 30 s means the connection died without the browser noticing (sleep, Wi-Fi change, proxy timeout): we reconnect.
+const SOC={ws:null,ok:false,user:'',tag:'',data:null,pick:null,raw:'',last:0,retry:0,timer:0,old:false};
+const SOC_STALE_MS=30000;
 try{SOC.user=localStorage.getItem('dropzoneUser')||''}catch(e){}
 function socToken(){let t='';try{t=localStorage.getItem('dropzoneToken')||''}catch(e){}if(!/^[0-9a-f]{32,64}$/.test(t)){const a=new Uint8Array(24);crypto.getRandomValues(a);t=[...a].map(b=>b.toString(16).padStart(2,'0')).join('');try{localStorage.setItem('dropzoneToken',t)}catch(e){}}return t}
 function socMsg(text,ok){fpMsg.textContent=text||'';fpMsg.style.color=ok?'#7dffb0':'#ffb36b'}
 function socConnect(){
  if(!SOC.user||SOC.ws)return;let ws;try{ws=new WebSocket(mpServerUrl())}catch(e){return}
- SOC.ws=ws;
- ws.onopen=()=>ws.send(JSON.stringify({t:'auth',name:SOC.user,token:socToken(),soc:1}));
- ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(err){return}socHandle(m)};
+ SOC.ws=ws;SOC.last=Date.now();SOC.raw='';
+ ws.onopen=()=>{SOC.last=Date.now();ws.send(JSON.stringify({t:'auth',name:SOC.user,token:socToken(),soc:1}))};
+ ws.onmessage=e=>{SOC.last=Date.now();let m;try{m=JSON.parse(e.data)}catch(err){return}if(m.t==='friends'){if(e.data===SOC.raw)return;SOC.raw=e.data} // identical refresh: nothing to redraw
+  socHandle(m)};
  ws.onerror=()=>{};
- ws.onclose=()=>{if(SOC.ws!==ws)return;SOC.ws=null;SOC.ok=false;SOC.data=null;socRender();clearTimeout(SOC.timer);if(SOC.user&&!SOC.old)SOC.timer=setTimeout(socConnect,Math.min(30000,3000*(++SOC.retry)))};
+ ws.onclose=()=>{if(SOC.ws!==ws)return;SOC.ws=null;SOC.ok=false;SOC.data=null;SOC.raw='';socRender();clearTimeout(SOC.timer);if(SOC.user&&!SOC.old)SOC.timer=setTimeout(socConnect,Math.min(30000,3000*(++SOC.retry)))};
 }
+function socDrop(){const w=SOC.ws;SOC.ws=null;SOC.ok=false;SOC.raw='';if(w){w.onopen=w.onmessage=w.onclose=w.onerror=null;try{w.close()}catch(e){}}}
+function socRevive(){ // reconnect right away if the link is dead or silent (does nothing while it is healthy)
+ if(!SOC.user||SOC.old)return;
+ if(SOC.ws&&Date.now()-SOC.last<=SOC_STALE_MS)return;
+ socDrop();clearTimeout(SOC.timer);SOC.data=null;socRender();socConnect();
+}
+setInterval(()=>{if(SOC.ws&&SOC.ok&&Date.now()-SOC.last>SOC_STALE_MS)socRevive()},5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)socRevive()});
+addEventListener('online',socRevive);
 function socHandle(m){switch(m.t){
- case 'hello':if((m.v|0)<3){SOC.old=true;socMsg('This game server is outdated: redeploy server.js to use friends.',false);socRender()}break;
- case 'auth_ok':SOC.ok=true;SOC.retry=0;try{localStorage.setItem('dropzoneUser',SOC.user);localStorage.setItem('dropzoneName',SOC.user)}catch(e){}mpName.value=SOC.user;mpName.readOnly=true;lobbyPlateUpdate();socMsg('',true);socRender();break;
- case 'auth_fail':{socMsg(m.r==='taken'?'That username is already taken.':m.r==='full'?'Too many new accounts right now. Try again later.':'Invalid username.',false);const ws=SOC.ws;SOC.ws=null;SOC.user='';SOC.ok=false;try{localStorage.removeItem('dropzoneUser')}catch(e){}mpName.readOnly=false;if(ws)try{ws.close()}catch(e){}socRender();break}
+ case 'hello':if((m.v|0)<4){SOC.old=true;socDrop();socMsg('This game server is outdated: redeploy server.js to use friends.',false);socRender()}break;
+ case 'auth_ok':SOC.ok=true;SOC.retry=0;SOC.user=m.name||SOC.user;SOC.tag=m.tag||'';try{localStorage.setItem('dropzoneUser',SOC.user);localStorage.setItem('dropzoneName',SOC.user)}catch(e){}mpName.value=SOC.user;mpName.readOnly=true;lobbyPlateUpdate();socMsg('',true);socRender();break;
+ case 'auth_fail':{socMsg(m.r==='full'?'Too many new accounts right now. Try again later.':'Invalid username.',false);socDrop();SOC.user='';SOC.tag='';SOC.data=null;SOC.pick=null;try{localStorage.removeItem('dropzoneUser')}catch(e){}mpName.readOnly=false;socRender();break}
  case 'friends':SOC.data=m;socRender();break;
+ case 'fpick':SOC.pick=m;socMsg('',true);socRender();break;
  case 'rename_res':renameMsg.textContent=m.m||'';renameMsg.style.color=m.ok?'#7dffb0':'#ffb36b';if(m.ok){SOC.user=m.name;try{localStorage.setItem('dropzoneUser',m.name);localStorage.setItem('dropzoneName',m.name)}catch(e){}mpName.value=m.name;lobbyPlateUpdate();renameInput.value='';socRender()}break;
  case 'fmsg':socMsg(m.m,m.ok);break}}
 function socRender(){
  const d=SOC.data,ok=SOC.ok;
  fpClaim.style.display=SOC.user?'none':'flex';
  fpMe.style.display=SOC.user?'block':'none';
- fpMe.innerHTML=SOC.user?(ok?'SIGNED IN AS <b>'+mpEsc(SOC.user)+'</b>':'CONNECTING AS <b>'+mpEsc(SOC.user)+'</b>…'):'';
+ fpMe.innerHTML=SOC.user?(ok?'SIGNED IN AS <b>'+mpEsc(SOC.user)+'</b>'+(SOC.tag?'<i class="fpTag">#'+mpEsc(SOC.tag)+'</i>':'')+'<div class="fpHint">Other players may use the same name. Your #TAG tells you apart: friends can add you as '+mpEsc(SOC.user)+'#'+mpEsc(SOC.tag)+'.</div>':'CONNECTING AS <b>'+mpEsc(SOC.user)+'</b>…'):'';
  fpAdd.style.opacity=ok?1:.5;fpAddBtn.disabled=!ok;fpAddInput.disabled=!ok;
+ const sl={match:'IN MATCH',lobby:'IN LOBBY',online:'ONLINE',offline:'OFFLINE'};
+ const who=p=>mpEsc(p.n)+'<i class="fpTag">#'+mpEsc(p.g)+'</i>',btn=(a,id,t,x)=>'<button data-a="'+a+'" data-id="'+mpEsc(id)+'" title="'+t+'">'+x+'</button>';
  let h='';
+ if(ok&&SOC.pick){ // several players use the name that was typed: show them all and let the player choose
+  const pk=SOC.pick;
+  h+='<div class="fpSec">SEVERAL PLAYERS USE “'+mpEsc(pk.q)+'”. CHOOSE ONE</div>'+pk.c.map(p=>'<div class="fpRow"><span class="fpDot s-'+p.s+'"></span><span class="fpName">'+who(p)+'</span><span class="fpStat">'+(p.rel==='friend'?'FRIEND':p.rel==='sent'?'REQUEST SENT':sl[p.s])+'</span><span class="fpAct">'+(p.rel?'':btn('fpick',p.id,'Send a friend request to this player','ADD'))+'</span></div>').join('')+'<div class="fpRow"><span class="fpName"></span><span class="fpAct"><button data-a="fpickcancel" data-id="">CANCEL</button></span></div>';
+ }
  if(d&&ok){
-  const sl={match:'IN MATCH',lobby:'IN LOBBY',online:'ONLINE',offline:'OFFLINE'},btn=(a,n,t,x)=>'<button data-a="'+a+'" data-n="'+mpEsc(n)+'" title="'+t+'">'+x+'</button>';
-  if(d.inc.length)h+='<div class="fpSec">REQUESTS</div>'+d.inc.map(n=>'<div class="fpRow"><span class="fpName">'+mpEsc(n)+'</span><span class="fpAct">'+btn('faccept',n,'Accept','✓')+btn('fdecline',n,'Decline','✕')+'</span></div>').join('');
+  if(d.inc.length)h+='<div class="fpSec">REQUESTS</div>'+d.inc.map(p=>'<div class="fpRow"><span class="fpName">'+who(p)+'</span><span class="fpAct">'+btn('faccept',p.id,'Accept','✓')+btn('fdecline',p.id,'Decline','✕')+'</span></div>').join('');
   h+='<div class="fpSec">FRIENDS · '+d.list.filter(f=>f.s!=='offline').length+' ONLINE</div>';
-  h+=d.list.length?d.list.map(f=>'<div class="fpRow"><span class="fpDot s-'+f.s+'"></span><span class="fpName">'+mpEsc(f.n)+'</span><span class="fpStat">'+sl[f.s]+'</span><span class="fpAct">'+btn('fremove',f.n,'Remove','✕')+'</span></div>').join(''):'<div class="fpEmpty">No friends yet. Add someone by username above.</div>';
-  if(d.out.length)h+='<div class="fpSec">SENT</div>'+d.out.map(n=>'<div class="fpRow"><span class="fpName">'+mpEsc(n)+'</span><span class="fpStat">PENDING</span><span class="fpAct">'+btn('fremove',n,'Cancel','✕')+'</span></div>').join('');
- }else if(!SOC.user)h='<div class="fpEmpty">Pick a unique username so friends can find you. It is also your name in online matches.</div>';
+  h+=d.list.length?d.list.map(f=>'<div class="fpRow"><span class="fpDot s-'+f.s+'"></span><span class="fpName">'+who(f)+'</span><span class="fpStat">'+sl[f.s]+'</span><span class="fpAct">'+btn('fremove',f.id,'Remove','✕')+'</span></div>').join(''):'<div class="fpEmpty">No friends yet. Add someone by username above (online or offline). If several players share that name you can choose which one.</div>';
+  if(d.out.length)h+='<div class="fpSec">SENT</div>'+d.out.map(p=>'<div class="fpRow"><span class="fpName">'+who(p)+'</span><span class="fpStat">PENDING</span><span class="fpAct">'+btn('fremove',p.id,'Cancel','✕')+'</span></div>').join('');
+ }else if(!SOC.user)h+='<div class="fpEmpty">Pick a username so friends can find you. It is also your name in online matches. Other players can use the same name; your #TAG tells you apart.</div>';
  fpList.innerHTML=h;
  const online=d&&ok?d.list.filter(f=>f.s!=='offline').length:0,req=d&&ok?d.inc.length:0;
  fpBadge.textContent=req?String(req):online?String(online):'';fpBadge.className=req?'req':online?'on':'';
  const left=d&&ok?d.left:0,wait=ms=>{const h=Math.ceil(ms/3600000);return h>=24?Math.floor(h/24)+'d '+(h%24)+'h':h+'h'};
  renameInput.disabled=renameBtn.disabled=!ok||left<=0;
- renameInfo.textContent=!SOC.user?'Claim a username in the Friends panel first.':!ok?'Connecting to the server…':left>0?'Name changes left this week: '+left+' of 3. Friends see your new name right away.':'No name changes left. The next one unlocks in '+wait(d.nextIn)+'.';
+ renameInfo.textContent=!SOC.user?'Claim a username in the Friends panel first.':!ok||!d?'Connecting to the server…':left>0?'Name changes left this week: '+left+' of 3. Friends see your new name right away.':'No name changes left. The next one unlocks in '+wait(d.nextIn)+'.';
 }
-function socClaimUser(){const n=fpUserInput.value.trim();if(!USER_RE.test(n)){socMsg('Use 3–16 letters, numbers, _ . or -',false);return}socMsg('',true);if(SOC.ws){const w=SOC.ws;SOC.ws=null;try{w.close()}catch(e){}}SOC.user=n;SOC.old=false;SOC.ok=false;socRender();socConnect()}
-function socAdd(){const n=fpAddInput.value.trim();if(!n||!SOC.ok||!SOC.ws)return;SOC.ws.send(JSON.stringify({t:'fadd',n}));fpAddInput.value=''}
+function socClaimUser(){const n=fpUserInput.value.trim();if(!USER_RE.test(n)){socMsg('Use 3–16 letters, numbers, _ . or -',false);return}socMsg('',true);clearTimeout(SOC.timer);socDrop();SOC.user=n;SOC.tag='';SOC.old=false;SOC.data=null;SOC.pick=null;socRender();socConnect()}
+function socAdd(){const n=fpAddInput.value.trim();if(!n||!SOC.ok||!SOC.ws)return;SOC.pick=null;SOC.ws.send(JSON.stringify({t:'fadd',n}));fpAddInput.value='';socRender()}
 fpBtn.addEventListener('click',()=>fpPanel.classList.toggle('open'));
 document.querySelector('#closeFriends').addEventListener('click',()=>fpPanel.classList.remove('open'));
 fpPanel.addEventListener('keydown',e=>e.stopPropagation());
 fpClaimBtn.addEventListener('click',socClaimUser);fpUserInput.addEventListener('keydown',e=>{if(e.key==='Enter')socClaimUser()});
 fpAddBtn.addEventListener('click',socAdd);fpAddInput.addEventListener('keydown',e=>{if(e.key==='Enter')socAdd()});
-fpList.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b&&SOC.ok&&SOC.ws&&['faccept','fdecline','fremove'].includes(b.dataset.a))SOC.ws.send(JSON.stringify({t:b.dataset.a,n:b.dataset.n}))});
+fpList.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const a=b.dataset.a;
+ if(a==='fpickcancel'){SOC.pick=null;socRender();return}
+ if(!SOC.ok||!SOC.ws)return;
+ if(a==='fpick'){SOC.pick=null;socRender();SOC.ws.send(JSON.stringify({t:'fadd',id:b.dataset.id}));return}
+ if(['faccept','fdecline','fremove'].includes(a))SOC.ws.send(JSON.stringify({t:a,id:b.dataset.id}))});
 let renameArm=0;
 function socRename(){const n=renameInput.value.trim();if(!SOC.ok||!SOC.ws)return;
  if(!USER_RE.test(n)){renameMsg.textContent='Use 3–16 letters, numbers, _ . or -';renameMsg.style.color='#ffb36b';return}

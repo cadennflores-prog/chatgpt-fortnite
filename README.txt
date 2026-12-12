@@ -177,3 +177,20 @@ CHANGE USERNAME UPDATE
 - SETTINGS now has a USERNAME section (type a new name, press CHANGE, then CONFIRM). You can change your username 3 times per rolling 7 days; the limit is enforced by server.js and the count is saved in users.json.
 - Renaming re-links all friends and pending requests to the new name, and friends see it immediately. Your old username becomes available to other players.
 - Redeploy server.js together with the client files.
+
+
+FRIENDS FIX UPDATE (server.js v4 - redeploy server.js AND game.js/index.html/style.css together)
+- Usernames no longer have to be unique. Every account has a hidden id and a short #TAG (shown in the Friends panel as "SIGNED IN AS Name #TAG").
+  Typing a name that several players use opens a picker listing each one (tag + online/offline); press ADD on the right one.
+  You can also type NAME#TAG to add one specific player directly. Registered names can no longer be "taken", and renaming never conflicts.
+- You can add players who are OFFLINE. Requests wait for them and appear when they next log in.
+  Offline accounts only exist while the server remembers them. On hosts with a temporary disk (Render free tier) users.json is wiped
+  whenever the server restarts or sleeps, so offline players "disappear" until they log in again. To fix that permanently, create a free
+  Upstash Redis database and set these two environment variables on the server (no code changes, no npm packages):
+    UPSTASH_REDIS_REST_URL    (the "REST URL" from the Upstash console)
+    UPSTASH_REDIS_REST_TOKEN  (the "REST Token")
+  The server then keeps accounts and friend lists in Redis too, and restores them on start. A persistent disk + DATA_FILE also works.
+- Online/offline status is now always current: the server tells friends the moment someone disconnects, re-sends every friend list every
+  10 seconds, and the page reconnects by itself if it hears nothing for 30 seconds or when you return to the tab / the network comes back.
+- Old users.json files (keyed by username) are converted automatically on first start.
+- Fixed a console error right after signing in (settings text read the friend list before it arrived).

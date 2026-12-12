@@ -118,7 +118,7 @@ function onConnect(socket, ip) {
   });
   socket.on('error', () => {});
   socket.on('close', () => onDisconnect(c));
-  send(c, { t: 'hello', id: c.id, v: 3 }); // v2 = honours the chosen skin, v3 = accounts + friends
+  send(c, { t: 'hello', id: c.id, v: 4 }); // v2 = honours the chosen skin, v3 = accounts + friends, v4 = account ids, shared names, friend picker
 }
 
 function parseFrames(c) {
@@ -178,28 +178,95 @@ function sendRaw(c, text) {
 const send = (c, obj) => sendRaw(c, JSON.stringify(obj));
 
 // ---------- accounts & friends ----------
-// A username is claimed by the first client that asks for it; the client keeps a secret token in localStorage
-// and the server stores only its hash. Friends are stored in DATA_FILE (default users.json next to server.js).
-// NOTE: on hosts with an ephemeral disk (e.g. Render free tier) the file resets on redeploy: point DATA_FILE at a persistent disk.
+// An account has a random public id. The client keeps a secret token in localStorage and the server stores only its
+// hash, so the token (not the name) proves who you are. Display names are NOT unique: several accounts may share a
+// name and are told apart by a short #TAG (the first 4 characters of the id). Typing a name that more than one
+// account uses makes the server send back a list so the player can choose who to add; "Name#TAG" picks one directly.
+//
+// Persistence: accounts and friend lists are saved to DATA_FILE (default users.json next to server.js). Hosts with an
+// ephemeral disk (Render free tier, etc.) wipe that file whenever the server restarts or sleeps, which makes every
+// OFFLINE player's account disappear until they log in again. To keep accounts permanently on such hosts, also set
+// UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN (a free Upstash Redis database): the server then keeps a copy there.
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'users.json');
-const MAX_USERS = 50000, MAX_FRIENDS = 50, USER_RE = /^[A-Za-z0-9_.-]{3,16}$/;
-const users = new Map();   // lowercase username -> { name, th, friends:Set, inc:Set, out:Set }
-const byUser = new Map();  // lowercase username -> Set of live connections
-try {
-  const d = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-  for (const [k, u] of Object.entries(d.users || {})) users.set(k, { name: u.name, th: u.th, friends: new Set(u.friends || []), inc: new Set(u.inc || []), out: new Set(u.out || []), changes: Array.isArray(u.changes) ? u.changes.filter(Number.isFinite) : [] });
-  console.log(`Loaded ${users.size} accounts from ${DATA_FILE}`);
-} catch (e) { /* first run */ }
-let saveTimer = null;
-function saveUsers() {
-  if (saveTimer) return;
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    const o = {};
-    for (const [k, u] of users) o[k] = { name: u.name, th: u.th, friends: [...u.friends], inc: [...u.inc], out: [...u.out], changes: u.changes || [] };
-    fs.writeFile(DATA_FILE + '.tmp', JSON.stringify({ users: o }), err => { if (!err) fs.rename(DATA_FILE + '.tmp', DATA_FILE, () => {}); });
-  }, 1500);
+const REMOTE_URL = (process.env.UPSTASH_REDIS_REST_URL || '').trim(), REMOTE_TOKEN = (process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+const REMOTE_KEY = 'dropzone:accounts';
+const MAX_USERS = 50000, MAX_FRIENDS = 50, MAX_PICK = 20, USER_RE = /^[A-Za-z0-9_.-]{3,16}$/;
+const WEEK_MS = 7 * 24 * 3600 * 1000, MAX_RENAMES = 3;
+const PRESENCE_REFRESH_MS = 10000; // friend lists are re-sent this often so a missed update can never stay wrong
+const users = new Map();   // account id -> { id, name, th, friends:Set, inc:Set, out:Set, changes:[] }
+const byToken = new Map(); // token hash -> account id
+const byName = new Map();  // lowercase name -> Set of account ids that use it
+const byUser = new Map();  // account id -> Set of live connections
+const usedIds = new Set();
+let remoteReady = false;   // true once the remote copy was read successfully (never write to it before that)
+
+const tagOf = id => id.slice(0, 4).toUpperCase();
+function newId() { let id; do id = crypto.randomBytes(4).toString('hex'); while (usedIds.has(id)); usedIds.add(id); return id; }
+function indexName(u) { const k = u.name.toLowerCase(); let s = byName.get(k); if (!s) byName.set(k, s = new Set()); s.add(u.id); }
+function unindexName(u) { const k = u.name.toLowerCase(), s = byName.get(k); if (s) { s.delete(u.id); if (!s.size) byName.delete(k); } }
+
+// Loads saved data. Version 2 files are keyed by account id. Older files (no "v") were keyed by lowercase username and
+// are converted automatically: every account gets an id and every friend link is re-pointed at it.
+function loadData(d) {
+  users.clear(); byToken.clear(); byName.clear(); usedIds.clear();
+  const raw = (d && d.users) || {}, v2 = !!d && d.v === 2, idOf = new Map();
+  if (v2) for (const k of Object.keys(raw)) usedIds.add(k);
+  else for (const k of Object.keys(raw)) idOf.set(k, newId());
+  const ref = k => (v2 ? k : idOf.get(k));
+  const refs = list => new Set((Array.isArray(list) ? list : []).map(ref).filter(Boolean));
+  for (const [k, u] of Object.entries(raw)) {
+    if (!u || typeof u.name !== 'string' || typeof u.th !== 'string') continue;
+    const id = ref(k);
+    const acc = { id, name: u.name, th: u.th, friends: refs(u.friends), inc: refs(u.inc), out: refs(u.out), changes: Array.isArray(u.changes) ? u.changes.filter(Number.isFinite) : [] };
+    users.set(id, acc); byToken.set(acc.th, id); indexName(acc);
+  }
+  for (const u of users.values()) for (const s of [u.friends, u.inc, u.out]) for (const x of [...s]) if (!users.has(x)) s.delete(x);
 }
+function snapshot() {
+  const o = {};
+  for (const [id, u] of users) o[id] = { name: u.name, th: u.th, friends: [...u.friends], inc: [...u.inc], out: [...u.out], changes: u.changes || [] };
+  return JSON.stringify({ v: 2, users: o });
+}
+try { loadData(JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); console.log(`Loaded ${users.size} accounts from ${DATA_FILE}`); } catch (e) { /* first run */ }
+
+async function remoteCmd(args) { // Upstash Redis REST API: POST the command as a JSON array
+  const r = await fetch(REMOTE_URL, { method: 'POST', headers: { authorization: 'Bearer ' + REMOTE_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify(args) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  if (j.error) throw new Error(j.error);
+  return j.result;
+}
+async function loadRemote() {
+  if (!REMOTE_URL || !REMOTE_TOKEN) return;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await remoteCmd(['GET', REMOTE_KEY]);
+      if (res) { loadData(JSON.parse(res)); console.log(`Loaded ${users.size} accounts from the remote database`); }
+      else if (users.size) await remoteCmd(['SET', REMOTE_KEY, snapshot()]); // first run with a remote database: seed it
+      remoteReady = true; return;
+    } catch (e) { console.error(`Remote database read failed (attempt ${attempt}/3): ${e.message}`); await new Promise(r => setTimeout(r, 1500)); }
+  }
+  console.error('WARNING: remote database unavailable. Accounts are NOT being saved remotely until the server restarts.');
+}
+
+let saveTimer = null;
+function saveUsers() { if (!saveTimer) saveTimer = setTimeout(flushUsers, 1500); }
+function flushUsers() {
+  saveTimer = null;
+  const json = snapshot();
+  fs.writeFile(DATA_FILE + '.tmp', json, err => { if (!err) fs.rename(DATA_FILE + '.tmp', DATA_FILE, () => {}); });
+  if (remoteReady) remoteCmd(['SET', REMOTE_KEY, json]).catch(e => { console.error('Remote save failed, will retry:', e.message); setTimeout(saveUsers, 10000); });
+}
+async function shutdownSave() { // SIGTERM on redeploy: don't lose the last second of changes
+  if (saveTimer) clearTimeout(saveTimer);
+  if (users.size) {
+    const json = snapshot();
+    try { fs.writeFileSync(DATA_FILE, json); } catch (e) {}
+    if (remoteReady) { try { await Promise.race([remoteCmd(['SET', REMOTE_KEY, json]), new Promise(r => setTimeout(r, 3000))]); } catch (e) {} }
+  }
+  process.exit(0);
+}
+
 const hashToken = t => crypto.createHash('sha256').update('dz:' + t).digest('hex');
 const regCounts = new Map();
 function regLimited(ip) { // max 6 new accounts per IP per hour
@@ -207,108 +274,123 @@ function regLimited(ip) { // max 6 new accounts per IP per hour
   if (!r || now - r.t > 3600000) { r = { t: now, n: 0 }; regCounts.set(ip, r); }
   return ++r.n > 6;
 }
-const nameOf = k => { const u = users.get(k); return u ? u.name : k; };
-function presence(key) {
-  const set = byUser.get(key);
-  if (!set || !set.size) return 'offline';
-  let s = 'online';
-  for (const c of set) { if (c.state === 'playing') return 'match'; if (c.state === 'queued') s = 'lobby'; }
+const brief = id => { const u = users.get(id); return { id, n: u.name, g: tagOf(id) }; };
+function presence(id) { // connections that are closing or already gone never count as online
+  const set = byUser.get(id);
+  if (!set) return 'offline';
+  let s = 'offline';
+  for (const c of set) {
+    if (c.closing || c.gone) continue;
+    if (c.state === 'playing') return 'match';
+    if (c.state === 'queued') s = 'lobby'; else if (s === 'offline') s = 'online';
+  }
   return s;
 }
-function friendsMsg(key) {
-  const u = users.get(key), rank = { match: 0, lobby: 1, online: 2, offline: 3 };
-  const list = [...u.friends].map(k => ({ n: nameOf(k), s: presence(k) })).sort((a, b) => rank[a.s] - rank[b.s] || a.n.localeCompare(b.n));
+function friendsMsg(id) {
+  const u = users.get(id), rank = { match: 0, lobby: 1, online: 2, offline: 3 }, has = k => users.has(k);
+  const list = [...u.friends].filter(has).map(k => ({ ...brief(k), s: presence(k) })).sort((a, b) => rank[a.s] - rank[b.s] || a.n.localeCompare(b.n));
   const ch = recentChanges(u);
-  return JSON.stringify({ t: 'friends', me: u.name, list, inc: [...u.inc].map(nameOf), out: [...u.out].map(nameOf), left: Math.max(0, MAX_RENAMES - ch.length), nextIn: ch.length >= MAX_RENAMES ? Math.max(0, ch[0] + WEEK_MS - Date.now()) : 0 });
+  return JSON.stringify({ t: 'friends', me: u.name, tag: tagOf(id), list, inc: [...u.inc].filter(has).map(brief), out: [...u.out].filter(has).map(brief), left: Math.max(0, MAX_RENAMES - ch.length), nextIn: ch.length >= MAX_RENAMES ? Math.max(0, ch[0] + WEEK_MS - Date.now()) : 0 });
 }
-function pushFriends(key) {
-  const set = byUser.get(key); if (!set) return;
+function pushFriends(id) {
+  const set = byUser.get(id); if (!set || !users.has(id)) return;
   let msg = null;
-  for (const c of set) if (c.soc) { msg = msg || friendsMsg(key); sendRaw(c, msg); }
+  for (const c of set) if (c.soc) { msg = msg || friendsMsg(id); sendRaw(c, msg); }
 }
-function notifyPresence(key) { const u = users.get(key); if (u) for (const fk of u.friends) pushFriends(fk); }
+function notifyPresence(id) { const u = users.get(id); if (u) for (const fk of u.friends) pushFriends(fk); }
 const pres = c => { if (c.user) notifyPresence(c.user); };
 
 function onAuth(c, m) {
   if (c.user) return;
   const name = String(m.name || '').trim(), tok = String(m.token || '');
-  if (!USER_RE.test(name) || !/^[0-9a-f]{32,64}$/.test(tok)) { send(c, { t: 'auth_fail', r: 'invalid' }); return; }
-  const key = name.toLowerCase(), th = hashToken(tok);
-  let u = users.get(key);
-  if (!u) {
+  if (!/^[0-9a-f]{32,64}$/.test(tok)) { send(c, { t: 'auth_fail', r: 'invalid' }); return; }
+  const th = hashToken(tok);
+  let id = byToken.get(th), u = id ? users.get(id) : null;
+  if (!u) { // first time this token is seen (or the server lost its data): create an account with the chosen name
+    if (!USER_RE.test(name)) { send(c, { t: 'auth_fail', r: 'invalid' }); return; }
     if (users.size >= MAX_USERS || regLimited(c.ip)) { send(c, { t: 'auth_fail', r: 'full' }); return; }
-    u = { name, th, friends: new Set(), inc: new Set(), out: new Set(), changes: [] };
-    users.set(key, u); saveUsers();
-  } else if (u.th !== th) { send(c, { t: 'auth_fail', r: 'taken' }); return; }
-  c.user = key; c.soc = !!m.soc;
-  if (!byUser.has(key)) byUser.set(key, new Set());
-  byUser.get(key).add(c);
-  send(c, { t: 'auth_ok', name: u.name });
-  if (c.soc) pushFriends(key);
-  notifyPresence(key);
+    id = newId(); u = { id, name, th, friends: new Set(), inc: new Set(), out: new Set(), changes: [] };
+    users.set(id, u); byToken.set(th, id); indexName(u); saveUsers();
+  }
+  c.user = id; c.soc = !!m.soc;
+  if (!byUser.has(id)) byUser.set(id, new Set());
+  byUser.get(id).add(c);
+  send(c, { t: 'auth_ok', name: u.name, id, tag: tagOf(id) });
+  if (c.soc) pushFriends(id);
+  notifyPresence(id);
 }
 
-function befriend(me, mk, other, ok) {
-  me.inc.delete(ok); me.out.delete(ok); other.inc.delete(mk); other.out.delete(mk);
-  me.friends.add(ok); other.friends.add(mk);
+function befriend(me, other) {
+  me.inc.delete(other.id); me.out.delete(other.id); other.inc.delete(me.id); other.out.delete(me.id);
+  me.friends.add(other.id); other.friends.add(me.id);
+}
+// Accounts matching what the player typed: "Name" (every account with that name) or "Name#TAG" (one account).
+function findByName(raw) {
+  let q = String(raw || '').trim(), tag = '';
+  const h = q.lastIndexOf('#');
+  if (h > 0) { tag = q.slice(h + 1).toLowerCase(); q = q.slice(0, h).trim(); }
+  const set = byName.get(q.toLowerCase());
+  if (!set) return [];
+  const ids = [...set];
+  return tag ? ids.filter(id => id.startsWith(tag)) : ids;
 }
 function onFriend(c, m) {
   if (!c.user) return;
-  const me = users.get(c.user), key = String(m.n || '').trim().toLowerCase(), other = users.get(key);
-  const fb = (ok, text) => send(c, { t: 'fmsg', ok, m: text });
+  const me = users.get(c.user), fb = (ok, text) => send(c, { t: 'fmsg', ok, m: text });
+  let other = null;
+  if (m.t === 'fadd' && !(typeof m.id === 'string' && m.id)) { // added by typed name
+    const found = findByName(m.n), cands = found.filter(id => id !== c.user);
+    if (!cands.length) return fb(false, found.length ? "That's your own account." : 'No player with that username.');
+    if (cands.length > 1) { // several players share this name: let the player choose
+      const rel = id => (me.friends.has(id) ? 'friend' : me.out.has(id) ? 'sent' : '');
+      return send(c, { t: 'fpick', q: users.get(cands[0]).name, c: cands.slice(0, MAX_PICK).map(id => ({ ...brief(id), s: presence(id), rel: rel(id) })) });
+    }
+    other = users.get(cands[0]);
+  } else other = users.get(String(m.id || '')) || null;
   if (m.t === 'fadd') {
-    if (!USER_RE.test(key) || !other) return fb(false, 'No player with that username.');
-    if (key === c.user) return fb(false, "That's your own username.");
-    if (me.friends.has(key)) return fb(false, other.name + ' is already your friend.');
-    if (me.out.has(key)) return fb(false, 'You already sent ' + other.name + ' a request.');
-    if (me.inc.has(key)) { befriend(me, c.user, other, key); fb(true, 'You and ' + other.name + ' are now friends!'); }
+    if (!other) return fb(false, 'No player with that username.');
+    if (other.id === me.id) return fb(false, "That's your own account.");
+    if (me.friends.has(other.id)) return fb(false, other.name + ' is already your friend.');
+    if (me.out.has(other.id)) return fb(false, 'You already sent ' + other.name + ' a request.');
+    if (me.inc.has(other.id)) { befriend(me, other); fb(true, 'You and ' + other.name + ' are now friends!'); }
     else {
       if (me.friends.size >= MAX_FRIENDS || me.out.size >= MAX_FRIENDS || other.inc.size >= MAX_FRIENDS) return fb(false, 'Friend list is full.');
-      me.out.add(key); other.inc.add(c.user); fb(true, 'Friend request sent to ' + other.name + '.');
+      me.out.add(other.id); other.inc.add(me.id); fb(true, 'Friend request sent to ' + other.name + '#' + tagOf(other.id) + '.');
     }
   } else if (m.t === 'faccept') {
-    if (!other || !me.inc.has(key)) return;
-    befriend(me, c.user, other, key); fb(true, 'You are now friends with ' + other.name + '.');
+    if (!other || !me.inc.has(other.id)) return;
+    befriend(me, other); fb(true, 'You are now friends with ' + other.name + '.');
   } else if (m.t === 'fdecline') {
-    me.inc.delete(key); if (other) other.out.delete(c.user);
+    if (!other) return;
+    me.inc.delete(other.id); other.out.delete(me.id);
   } else if (m.t === 'fremove') { // removes a friend or cancels a sent request
-    me.friends.delete(key); me.out.delete(key);
-    if (other) { other.friends.delete(c.user); other.inc.delete(c.user); }
+    if (!other) return;
+    me.friends.delete(other.id); me.out.delete(other.id);
+    other.friends.delete(me.id); other.inc.delete(me.id);
   }
-  saveUsers(); pushFriends(c.user); if (other) pushFriends(key);
+  saveUsers(); pushFriends(me.id); if (other) pushFriends(other.id);
 }
 
-// Username changes: 3 per rolling 7 days. Friends are re-linked to the new name and see it immediately.
-const WEEK_MS = 7 * 24 * 3600 * 1000, MAX_RENAMES = 3;
+// Username changes: 3 per rolling 7 days. Names may be shared, so there is no "already taken" check.
 function recentChanges(u) { const now = Date.now(); u.changes = (u.changes || []).filter(t => now - t < WEEK_MS); return u.changes; }
 function onRename(c, m) {
   if (!c.user) return;
-  const old = c.user, u = users.get(old), name = String(m.name || '').trim(), key = name.toLowerCase();
+  const id = c.user, u = users.get(id), name = String(m.name || '').trim();
   const fb = (ok, text) => send(c, { t: 'rename_res', ok, m: text, name: u.name });
   if (!USER_RE.test(name)) return fb(false, 'Use 3–16 letters, numbers, _ . or -');
   if (name === u.name) return fb(false, 'That is already your username.');
-  if (key !== old && users.has(key)) return fb(false, 'That username is already taken.');
   const ch = recentChanges(u);
   if (ch.length >= MAX_RENAMES) {
     const h = Math.ceil((ch[0] + WEEK_MS - Date.now()) / 3600000);
     return fb(false, 'You can change your username 3 times a week. Try again in ' + (h >= 24 ? Math.floor(h / 24) + 'd ' + (h % 24) + 'h' : h + 'h') + '.');
   }
   ch.push(Date.now());
-  if (key !== old) { // re-key the account and every friend link that points at it
-    users.delete(old); users.set(key, u);
-    const swap = (set, o, n) => { if (set && set.delete(o)) set.add(n); };
-    for (const k of u.friends) { const o = users.get(k); if (o) swap(o.friends, old, key); }
-    for (const k of u.inc) { const o = users.get(k); if (o) swap(o.out, old, key); }
-    for (const k of u.out) { const o = users.get(k); if (o) swap(o.inc, old, key); }
-    const conns = byUser.get(old); byUser.delete(old);
-    if (conns) { byUser.set(key, conns); for (const x of conns) x.user = key; }
-  }
-  u.name = name;
-  const conns = byUser.get(key);
+  unindexName(u); u.name = name; indexName(u);
+  const conns = byUser.get(id);
   if (conns) for (const x of conns) if (x.state !== 'playing') x.name = name;
   saveUsers();
   fb(true, 'Username changed to ' + name + '. Your friends can see the new name.');
-  pushFriends(key);
+  pushFriends(id);
   for (const k of [...u.friends, ...u.inc, ...u.out]) pushFriends(k);
 }
 
@@ -329,7 +411,7 @@ function dispatch(c, m, now) {
       if (c.state !== 'idle') return;
       let name = String(m.name || '').replace(/[^\w \-.]/g, '').trim().slice(0, 16);
       if (c.user) name = users.get(c.user).name;
-      else if (users.has(name.toLowerCase())) name = 'Guest' + c.id; // registered usernames cannot be impersonated
+      else if (byName.has(name.toLowerCase())) name = 'Guest' + c.id; // guests cannot copy a registered name
       if (!name) name = 'Player' + c.id;
       const sk = Number(m.skin); // cosmetic only: any valid skin index is allowed
       c.pref = Number.isInteger(sk) && sk >= 0 && sk <= 20 ? sk : -1;
@@ -603,6 +685,9 @@ setInterval(() => { // 1 Hz: lobby countdown
   if (lobbyStartAt && Date.now() >= lobbyStartAt && canStart()) launchMatch();
   else if (lobby.size) broadcastLobby();
 }, 1000);
+setInterval(() => { // re-send every friend list so presence can never stay stale (e.g. after a missed update)
+  for (const id of [...byUser.keys()]) pushFriends(id);
+}, PRESENCE_REFRESH_MS).unref();
 setInterval(() => { // keep-alive: drop silent connections
   const now = Date.now();
   for (const c of connections.values()) {
@@ -612,6 +697,7 @@ setInterval(() => { // keep-alive: drop silent connections
 }, 15000).unref();
 
 if (require.main === module) {
-  server.listen(PORT, () => console.log(`Dropzone Royale server on http://localhost:${PORT}  (min ${MIN_PLAYERS}, max ${MAX_PLAYERS} players, lobby ${LOBBY_COUNTDOWN_MS / 1000}s)`));
+  process.on('SIGTERM', shutdownSave); process.on('SIGINT', shutdownSave);
+  loadRemote().then(() => server.listen(PORT, () => console.log(`Dropzone Royale server on http://localhost:${PORT}  (min ${MIN_PLAYERS}, max ${MAX_PLAYERS} players, lobby ${LOBBY_COUNTDOWN_MS / 1000}s)${remoteReady ? ', remote account storage ON' : ''}`)));
 }
 module.exports = { server };
