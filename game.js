@@ -385,14 +385,23 @@ function setBotLOD(group,useLowDetail){
 const player={group:makeCharacter(false),pos:new THREE.Vector3(0,0,0),health:100,shield:50,ammo:30,maxAmmo:30,reload:0,cooldown:0,invuln:0,kills:0,moveAmount:0,aiming:false,fireAnim:0,hitReact:0};
 // Only the local player casts a moving character shadow; the 48 bots receive
 // scene shadows but do not each add another shadow-caster draw pass.
-const playerRig=player.group.userData.rig;
-player.group.traverse(o=>{
- if(!o.isMesh||o===playerRig.shadow)return;
- let ancestor=o,isWeaponPart=false;
- while(ancestor&&ancestor!==player.group){if(ancestor===playerRig.weapon){isWeaponPart=true;break;}ancestor=ancestor.parent;}
- if(!isWeaponPart)o.castShadow=true;
-});
-playerRig.shadow.castShadow=false;playerRig.shadow.receiveShadow=false;
+function setupPlayerShadows(){
+ const rig=player.group.userData.rig;
+ player.group.traverse(o=>{
+  if(!o.isMesh||o===rig.shadow)return;
+  let ancestor=o,isWeaponPart=false;
+  while(ancestor&&ancestor!==player.group){if(ancestor===rig.weapon){isWeaponPart=true;break;}ancestor=ancestor.parent;}
+  if(!isWeaponPart)o.castShadow=true;
+ });
+ rig.shadow.castShadow=false;rig.shadow.receiveShadow=false;
+}
+setupPlayerShadows();
+// Swap the local player's look (used by the skin shop). Materials are shared per skin, so this is cheap.
+function setPlayerSkin(index){
+ const old=player.group,g=makeCharacter(false,index);
+ g.position.copy(old.position);g.rotation.copy(old.rotation);
+ scene.remove(old);player.group=g;setupPlayerShadows();
+}
 const BOT_COUNT=48; // 48 AI rivals plus the human player: 49 combatants total.
 const bots=[];const pickups=[];
 const bulletGeo=new THREE.SphereGeometry(.14,6,6),MAX_ACTIVE_BULLETS=384;
@@ -536,7 +545,7 @@ function requestMouseLook(){
 }
 function chooseMode(isMobile){mobileMode=isMobile;pcModeBtn.classList.toggle('selected',!isMobile);mobileModeBtn.classList.toggle('selected',isMobile);startBtn.style.display='inline-block';mpBtn.style.display='block';mpName.style.display='block';document.querySelector('#modePicker').style.display='none';controlGuide.innerHTML=isMobile?'<div><b>LEFT STICK</b> — Move</div><div><b>DRAG RIGHT SIDE</b> — Look / aim</div><div><b>FIRE</b> — Shoot</div><div><b>RUN</b> — Sprint</div><div><b>RELOAD</b> — Reload</div>':'<div><b>W A S D</b> — Move</div><div><b>MOUSE</b> — Look around / aim</div><div><b>LEFT CLICK</b> — Fire</div><div><b>SHIFT</b> — Sprint</div><div><b>R</b> — Reload</div>';document.querySelector('#modeFoot').textContent=isMobile?'Touch controls enabled · Rotate your device for the best view':'Keyboard and mouse controls enabled';updateMobileFullscreenControl();}
 pcModeBtn.addEventListener('click',()=>chooseMode(false));mobileModeBtn.addEventListener('click',()=>chooseMode(true));
-function startMatch(){if(gameOver){location.reload();return;}started=true;gameOver=false;paused=false;overlay.style.display='none';mpBtn.style.display='none';mpName.style.display='none';document.body.classList.toggle('mobile-playing',mobileMode);document.querySelector('#mobileControls').style.display=mobileMode?'block':'none';if(mobileMode){showToast('GOOD LUCK — SURVIVE THE DROP');}else{showToast('MOVE YOUR MOUSE TO LOOK — CLICK THE ARENA IF NEEDED');requestMouseLook();}}
+function startMatch(){if(gameOver){location.reload();return;}started=true;gameOver=false;paused=false;overlay.style.display='none';mpBtn.style.display='none';mpName.style.display='none';shopBtn.style.display='none';document.body.classList.toggle('mobile-playing',mobileMode);document.querySelector('#mobileControls').style.display=mobileMode?'block':'none';if(mobileMode){showToast('GOOD LUCK — SURVIVE THE DROP');}else{showToast('MOVE YOUR MOUSE TO LOOK — CLICK THE ARENA IF NEEDED');requestMouseLook();}}
 startBtn.addEventListener('click',startMatch);
 document.addEventListener('pointerlockchange',()=>{
  const locked=document.pointerLockElement===canvas;
@@ -728,7 +737,69 @@ const cameraForwardFlatScratch=new THREE.Vector3(),cameraDesiredScratch=new THRE
 function updateCamera(dt){const forward=cameraForwardFlatScratch.set(Math.sin(camYaw),0,-Math.cos(camYaw));const desired=cameraDesiredScratch.copy(player.pos).addScaledVector(forward,-8.5);desired.y+=3.9;camera.position.lerp(desired,1-Math.exp(-dt*7));const target=cameraTargetScratch.copy(player.pos);target.y+=1.55;target.addScaledVector(cameraForward(),12);camera.lookAt(target);}
 function updateHUD(){hud.hp.textContent=Math.max(0,Math.ceil(player.health));hud.shield.textContent=Math.max(0,Math.ceil(player.shield));hud.hpBar.style.width=THREE.MathUtils.clamp(player.health,0,100)+'%';hud.shieldBar.style.width=THREE.MathUtils.clamp(player.shield,0,100)+'%';hud.ammo.textContent=player.ammo;hud.kills.textContent=player.kills;let alive=1;for(const b of bots)if(b.alive)alive++;hud.remaining.textContent=MP.active?MP.aliveCount:alive;hud.zone.textContent=Math.hypot(player.pos.x,player.pos.z)>zone.radius?'⚠ OUTSIDE STORM':'SAFE ZONE';}
 function drawMinimap(){const c=mctx,w=304,h=304,scale=MINIMAP_WORLD_SCALE;c.clearRect(0,0,w,h);c.fillStyle='#0b1e2b';c.fillRect(0,0,w,h);c.strokeStyle='#ffffff35';c.lineWidth=2;c.beginPath();c.arc(152,152,PLAYABLE_EDGE*scale,0,Math.PI*2);c.stroke();c.strokeStyle='#70e8ff';c.lineWidth=3;c.beginPath();c.arc(152,152,zone.radius*scale,0,Math.PI*2);c.stroke();c.fillStyle='#ff7777';for(const b of bots)if(b.alive){c.beginPath();c.arc(152+b.pos.x*scale,152+b.pos.z*scale,3.4,0,Math.PI*2);c.fill()}if(MP.active){c.fillStyle='#ff7777';for(const r of MP.players.values()){c.beginPath();c.arc(152+r.x*scale,152+r.z*scale,3.4,0,Math.PI*2);c.fill()}}c.fillStyle='#fff';c.beginPath();c.arc(152+player.pos.x*scale,152+player.pos.z*scale,5,0,Math.PI*2);c.fill();}
-function endMatch(won,msg){gameOver=true;started=false;document.body.classList.remove('mobile-playing');document.querySelector('#mobileControls').style.display='none';document.exitPointerLock?.();overlay.style.display='grid';document.querySelector('.eyebrow').textContent=won?'CHAMPION':'MATCH OVER';document.querySelector('h1').innerHTML=won?'VICTORY<br><span>ROYALE</span>':'GAME<br><span>OVER</span>';subtitle.innerHTML=(msg||(won?'You survived the drop and cleared the arena.':'The arena got the better of you this time.'))+'<br><b>Eliminations: '+player.kills+'</b>';startBtn.textContent='PLAY AGAIN';startBtn.style.display='inline-block';mpBtn.style.display='none';mpName.style.display='none';mpLobby.style.display='none';}
+function endMatch(won,msg){const earned=shopAward(won);gameOver=true;started=false;document.body.classList.remove('mobile-playing');document.querySelector('#mobileControls').style.display='none';document.exitPointerLock?.();overlay.style.display='grid';document.querySelector('.eyebrow').textContent=won?'CHAMPION':'MATCH OVER';document.querySelector('h1').innerHTML=won?'VICTORY<br><span>ROYALE</span>':'GAME<br><span>OVER</span>';subtitle.innerHTML=(msg||(won?'You survived the drop and cleared the arena.':'The arena got the better of you this time.'))+'<br><b>Eliminations: '+player.kills+'</b><br><b>+'+earned+' coins</b> · total '+shop.coins;startBtn.textContent='PLAY AGAIN';startBtn.style.display='inline-block';mpBtn.style.display='none';mpName.style.display='none';mpLobby.style.display='none';shopBtn.style.display='none';}
+
+// ======================= SKIN SHOP =======================
+// Coins are earned by playing and saved in this browser (localStorage). Skins are cosmetic only.
+// There is no real-money payment here; coins and unlocks are stored client-side, so they are NOT cheat-proof.
+const SKIN_PRICES=[0,150,150,200,250,300,200,350,300,400,450,500,450,500,600,550,650,600,700,800,900]; // index = SKINS index
+const rarityOf=p=>p===0?['DEFAULT','#9fb6c9']:p<=250?['COMMON','#9fb6c9']:p<=450?['RARE','#4fc3ff']:p<=650?['EPIC','#c27bff']:['LEGENDARY','#ffc247'];
+const shop={coins:250,owned:new Set([0]),equipped:0}; // new players start with 250 coins
+try{
+ const c=localStorage.getItem('dropzoneCoins');if(c!==null&&Number.isFinite(Number(c)))shop.coins=Math.max(0,Math.floor(Number(c)));
+ const o=JSON.parse(localStorage.getItem('dropzoneOwned')||'[]');if(Array.isArray(o))for(const i of o)if(Number.isInteger(i)&&i>=0&&i<SKINS.length)shop.owned.add(i);
+ const e=Number(localStorage.getItem('dropzoneSkin'));if(Number.isInteger(e)&&shop.owned.has(e))shop.equipped=e;
+}catch(err){}
+function shopSave(){try{localStorage.setItem('dropzoneCoins',String(shop.coins));localStorage.setItem('dropzoneOwned',JSON.stringify([...shop.owned]));localStorage.setItem('dropzoneSkin',String(shop.equipped))}catch(e){}}
+shopSave();
+const shopBtn=document.querySelector('#shopBtn'),shopBadge=document.querySelector('#shopBadge'),shopPanel=document.querySelector('#shopPanel'),shopCoins=document.querySelector('#shopCoins'),skinGrid=document.querySelector('#skinGrid'),shopMsg=document.querySelector('#shopMsg');
+function shopAward(won){const earned=20+player.kills*10+(won?100:0);shop.coins+=earned;shopSave();shopBadge.textContent=shop.coins;return earned}
+const hexCss=n=>'#'+n.toString(16).padStart(6,'0');
+function drawSkinPreview(cv,p){
+ const x=cv.getContext('2d'),W=cv.width,H=cv.height;
+ const g=x.createRadialGradient(W/2,H*.45,4,W/2,H*.45,H*.65);g.addColorStop(0,hexCss(p.accent)+'55');g.addColorStop(1,'#0000');x.fillStyle=g;x.fillRect(0,0,W,H);
+ x.fillStyle='#0006';x.beginPath();x.ellipse(W/2,H-12,26,6,0,0,Math.PI*2);x.fill();
+ x.fillStyle=hexCss(p.pants);x.fillRect(33,84,13,28);x.fillRect(50,84,13,28);
+ x.fillStyle='#17212b';x.fillRect(31,109,17,8);x.fillRect(48,109,17,8);
+ x.fillStyle=hexCss(p.suit);x.fillRect(19,50,10,32);x.fillRect(67,50,10,32);x.beginPath();x.roundRect(27,46,42,42,8);x.fill();
+ x.fillStyle=hexCss(p.gear);x.fillRect(27,80,42,8);
+ x.fillStyle=hexCss(p.armor);x.beginPath();x.roundRect(34,52,28,20,4);x.fill();
+ x.fillStyle=hexCss(p.accent);x.fillRect(46,54,4,16);x.beginPath();x.arc(24,50,6,0,Math.PI*2);x.arc(72,50,6,0,Math.PI*2);x.fill();
+ x.fillStyle='#29374799';x.fillRect(24,62,48,6);
+ x.fillStyle=hexCss(p.skin);x.beginPath();x.arc(W/2,32,12,0,Math.PI*2);x.fill();
+ x.fillStyle=hexCss(p.helmet);x.beginPath();x.arc(W/2,31,14,Math.PI,0);x.fill();
+ x.fillStyle='#102b3b';x.fillRect(W/2-10,31,20,5);
+ x.fillStyle=hexCss(p.accent);x.fillRect(W/2-2,14,4,8);
+}
+function shopMessage(t,ok=true){shopMsg.textContent=t;shopMsg.style.color=ok?'#8defff':'#ff9b9b'}
+function renderShop(){
+ shopCoins.textContent=shop.coins;shopBadge.textContent=shop.coins;skinGrid.textContent='';
+ SKINS.forEach((p,i)=>{
+  const price=SKIN_PRICES[i]??500,[rar,col]=rarityOf(price),owned=shop.owned.has(i),eq=shop.equipped===i;
+  const card=document.createElement('div');card.className='skinCard'+(eq?' equipped':'');
+  const cv=document.createElement('canvas');cv.width=96;cv.height=128;drawSkinPreview(cv,p);
+  const name=document.createElement('div');name.className='skinName';name.textContent=p.name;
+  const tag=document.createElement('div');tag.className='skinRarity';tag.textContent=rar;tag.style.color=col;
+  const btn=document.createElement('button');btn.type='button';btn.className='skinBtn';
+  if(eq){btn.textContent='EQUIPPED';btn.classList.add('equipped');btn.disabled=true}
+  else if(owned){btn.textContent='EQUIP';btn.classList.add('owned');btn.addEventListener('click',()=>shopEquip(i))}
+  else{btn.textContent='🪙 '+price;btn.classList.add('buy');if(shop.coins<price)btn.classList.add('locked');btn.addEventListener('click',()=>shopBuy(i))}
+  card.append(cv,name,tag,btn);skinGrid.appendChild(card);
+ });
+}
+function shopEquip(i){if(!shop.owned.has(i))return;shop.equipped=i;setPlayerSkin(i);shopSave();shopMessage('Equipped '+SKINS[i].name+'.');renderShop()}
+function shopBuy(i){
+ const price=SKIN_PRICES[i]??500;
+ if(shop.owned.has(i))return shopEquip(i);
+ if(shop.coins<price){shopMessage('Not enough coins: you need '+(price-shop.coins)+' more. Play a match to earn some.',false);return}
+ shop.coins-=price;shop.owned.add(i);shop.equipped=i;setPlayerSkin(i);shopSave();shopMessage('Unlocked and equipped '+SKINS[i].name+'!');renderShop();
+}
+function closeShop(){shopPanel.style.display='none'}
+shopBtn.addEventListener('click',()=>{shopMessage('');renderShop();shopPanel.style.display='grid'});
+document.querySelector('#closeShop').addEventListener('click',closeShop);document.querySelector('#doneShop').addEventListener('click',closeShop);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&shopPanel.style.display==='grid')closeShop()});
+shopBadge.textContent=shop.coins;
+if(shop.equipped!==0)setPlayerSkin(shop.equipped);
 
 // ======================= MULTIPLAYER =======================
 // Online mode talks to server.js over a WebSocket at /ws on the same host that served this page.
@@ -752,19 +823,19 @@ const mpEsc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 function mpSend(obj){if(MP.ws&&MP.ws.readyState===1)MP.ws.send(JSON.stringify(obj))}
 function mpSendShot(o,d){mpSend({t:'shoot',sid:++MP.sid,o:[mpR(o.x),mpR(o.y),mpR(o.z)],d:[Math.round(d.x*1000)/1000,Math.round(d.y*1000)/1000,Math.round(d.z*1000)/1000]})}
 function mpReportHit(q){mpSend({t:'hit',s:q.sid,i:q.bi})}
-function mpShowMenu(){mpLobby.style.display='none';mpLeave.textContent='LEAVE LOBBY';startBtn.style.display='inline-block';mpBtn.style.display='block';mpName.style.display='block'}
+function mpShowMenu(){mpLobby.style.display='none';mpLeave.textContent='LEAVE LOBBY';startBtn.style.display='inline-block';mpBtn.style.display='block';mpName.style.display='block';shopBtn.style.display='block'}
 function mpFail(text){MP.ws=null;mpStatus.textContent=text;mpLeave.textContent='BACK'}
 function mpJoin(){
  if(MP.ws||started)return;
  try{localStorage.setItem('dropzoneName',mpName.value)}catch(e){}
- startBtn.style.display='none';mpBtn.style.display='none';mpName.style.display='none';mpLobby.style.display='block';
+ startBtn.style.display='none';mpBtn.style.display='none';mpName.style.display='none';shopBtn.style.display='none';mpLobby.style.display='block';
  mpStatus.textContent='Connecting to server…';
  const help='Could not reach the multiplayer server. Locally: run "node server.js" and open http://localhost:8080. Online: the game server must run on a Node host (not Vercel) and MP_SERVER_URL in game.js must point to it.';
  if(!MP_SERVER_URL&&(location.protocol==='file:'||!location.host)){mpFail(help);return}
  let ws;
  try{ws=new WebSocket(mpServerUrl())}catch(e){mpFail(help);return}
  MP.ws=ws;let opened=false;
- ws.onopen=()=>{opened=true;mpStatus.textContent='Connected. Joining lobby…';mpSend({t:'queue',name:mpName.value})};
+ ws.onopen=()=>{opened=true;mpStatus.textContent='Connected. Joining lobby…';mpSend({t:'queue',name:mpName.value,skin:shop.equipped})};
  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(err){return}mpHandle(m)};
  ws.onerror=()=>{};
  ws.onclose=()=>{

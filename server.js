@@ -191,6 +191,8 @@ function dispatch(c, m, now) {
       if (c.state !== 'idle') return;
       let name = String(m.name || '').replace(/[^\w \-.]/g, '').trim().slice(0, 16);
       if (!name) name = 'Player' + c.id;
+      const sk = Number(m.skin); // cosmetic only: any valid skin index is allowed
+      c.pref = Number.isInteger(sk) && sk >= 0 && sk <= 20 ? sk : -1;
       c.name = name; c.state = 'queued';
       lobby.add(c);
       updateLobby();
@@ -226,7 +228,7 @@ function launchMatch() {
   const n = list.length, base = Math.random() * Math.PI * 2;
   list.forEach((c, i) => {
     const a = base + (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.25, r = 70 + Math.random() * 40;
-    Object.assign(c, { match: m, state: 'playing', alive: true, hp: 100, sh: 50, kills: 0, x: Math.sin(a) * r, z: Math.cos(a) * r, yaw: 0, flags: 0, lastSt: m.t0, lastShot: 0, violations: 0, skin: 1 + (i % 20) });
+    Object.assign(c, { match: m, state: 'playing', alive: true, hp: 100, sh: 50, kills: 0, x: Math.sin(a) * r, z: Math.cos(a) * r, yaw: 0, flags: 0, lastSt: m.t0, lastShot: 0, violations: 0, skin: c.pref >= 0 ? c.pref : 1 + (i % 20) });
     m.players.set(c.id, c);
   });
   matches.add(m);

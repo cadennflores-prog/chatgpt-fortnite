@@ -149,3 +149,27 @@ body.mobile-playing #bottom{left:50%;right:auto;transform:translateX(-50%);botto
 .lobbyTitle{font-size:11px;letter-spacing:.28em;color:#ffcf7a;font-weight:1000}
 #mpStatus{margin:14px auto 4px;max-width:380px;min-height:48px;font-size:15px;line-height:1.6;color:#cfe6f4}
 #mpStatus b{color:var(--cyan)}
+
+
+/* ================= SKIN SHOP ================= */
+#shopPanel{display:none;position:fixed;inset:0;z-index:10;place-items:center;padding:18px;background:rgba(2,8,16,.84);backdrop-filter:blur(9px)}
+.shopCard{position:relative;width:min(800px,96vw);max-height:92dvh;overflow-y:auto;overscroll-behavior:contain;padding:28px;border:1px solid #ffffff35;border-radius:20px;background:linear-gradient(155deg,#172e44,#081526);box-shadow:0 25px 90px #000c;text-align:left}
+.shopCard h2{font-size:32px;letter-spacing:.08em;margin:0;color:#fff}
+.shopTop{display:flex;align-items:center;gap:16px;margin:14px 0 6px;flex-wrap:wrap}
+.coinBox{padding:9px 16px;border-radius:12px;border:1px solid #ffc24766;background:#ffc2471a;font-size:20px;color:#ffe08a;white-space:nowrap}
+.coinBox b{font-weight:1000;font-variant-numeric:tabular-nums}
+.shopHint{margin:0;flex:1;min-width:200px;color:#abc2d4;font-size:12px;line-height:1.5}
+.shopMsg{min-height:20px;margin:6px 0 10px;font-size:12px;font-weight:800;letter-spacing:.04em}
+.skinGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.skinCard{padding:10px 10px 12px;border:1px solid #ffffff24;border-radius:14px;background:#0718278c;text-align:center}
+.skinCard.equipped{border-color:var(--cyan);box-shadow:0 0 0 2px #54e6ff30}
+.skinCard canvas{display:block;margin:0 auto;width:96px;height:128px}
+.skinName{margin-top:6px;font-size:12px;font-weight:900;letter-spacing:.04em;color:#fff}
+.skinRarity{margin-top:2px;font-size:9px;font-weight:1000;letter-spacing:.16em}
+.skinBtn{display:block;width:100%;margin-top:9px;padding:9px 6px;border-radius:10px;font-size:11px;letter-spacing:.06em;box-shadow:none}
+.skinBtn.buy{background:linear-gradient(90deg,#ffae3d,#ffd878);color:#1b1100}
+.skinBtn.buy.locked{background:#3a4a5a;color:#b9c9d6;filter:none}
+.skinBtn.owned{background:linear-gradient(145deg,#263e55,#12263a);color:#eafaff;border:1px solid #ffffff35}
+.skinBtn.equipped{background:#1c9d78;color:#fff;cursor:default}
+.skinBtn:disabled:hover{filter:none;transform:none}
+@media(max-width:650px){.shopCard{padding:22px 16px}.skinGrid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:9px}}

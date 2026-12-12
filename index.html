@@ -42,6 +42,7 @@
  <input id="mpName" class="mpName" type="text" maxlength="16" placeholder="YOUR NAME" autocomplete="off" spellcheck="false" aria-label="Player name" style="display:none">
  <button id="mpBtn" type="button" style="display:none">MULTIPLAYER</button>
  <div id="mpLobby" style="display:none"><div class="lobbyTitle">ONLINE LOBBY</div><div id="mpStatus">Connecting…</div><button id="mpLeave" class="secondaryBtn" type="button">LEAVE LOBBY</button></div>
+ <button id="shopBtn" class="secondaryBtn" type="button">🛍 SKIN SHOP · 🪙 <span id="shopBadge">0</span></button>
  <button id="menuSettings" class="secondaryBtn">SETTINGS</button>
  <div class="controls" id="controlGuide"><div><b>W A S D</b> — Move</div><div><b>MOUSE</b> — Look around / aim</div><div><b>LEFT CLICK</b> — Fire</div><div><b>SHIFT</b> — Sprint</div><div><b>R</b> — Reload</div></div>
  <div class="foot" id="modeFoot">Choose PC or Mobile to see your controls.</div>
@@ -73,6 +74,17 @@
    <button id="mobileFullscreenButton" class="fullscreenSettingButton" type="button">ENTER</button>
   </div>
   <button id="doneSettings" class="doneSettings">DONE</button>
+ </section>
+</div>
+<div id="shopPanel" role="dialog" aria-modal="true" aria-labelledby="shopTitle">
+ <section class="shopCard">
+  <button id="closeShop" class="closeSettings" aria-label="Close shop">×</button>
+  <div class="eyebrow">LOCKER</div>
+  <h2 id="shopTitle">SKIN SHOP</h2>
+  <div class="shopTop"><div class="coinBox">🪙 <b id="shopCoins">0</b></div><p class="shopHint">Earn coins by playing: 20 per match, 10 per elimination, 100 for a win. Skins are cosmetic only.</p></div>
+  <div id="shopMsg" class="shopMsg" role="status"></div>
+  <div id="skinGrid" class="skinGrid"></div>
+  <button id="doneShop" class="doneSettings">DONE</button>
  </section>
 </div>
 <div id="mobileControls" aria-label="Mobile game controls">

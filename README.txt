@@ -141,3 +141,10 @@ RUNNING MULTIPLAYER
 4. Friends on the same Wi-Fi can join at http://YOUR-COMPUTER-IP:8080. For internet play, host the folder on any Node host
    (Render, Railway, Fly.io, a VPS). Set TRUST_PROXY=1 when behind a proxy. The page and the WebSocket must come from the same server.
 Server options (environment variables): PORT, MIN_PLAYERS, MAX_PLAYERS, LOBBY_COUNTDOWN (seconds), SPAWN_PROTECT_MS.
+
+
+SKIN SHOP UPDATE
+- New SKIN SHOP button on the title screen (hidden once a match or lobby starts). Browse all 21 skins, buy with coins, and equip them.
+- Coins are earned by playing: 20 per match, 10 per elimination, 100 for a win. New players start with 250 coins.
+- Coins, owned skins and the equipped skin are saved in this browser (localStorage). They are cosmetic only and are not cheat-proof; there is no real-money payment.
+- In multiplayer your equipped skin is sent to the server so other players see it (server.js now honours the chosen skin; redeploy it).
