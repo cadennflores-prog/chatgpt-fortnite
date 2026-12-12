@@ -138,3 +138,14 @@ body.mobile-playing #bottom{left:50%;right:auto;transform:translateX(-50%);botto
  .card .controls{margin-top:14px}.card .controls div{padding:7px 9px}
  .card .foot{margin-top:12px}
 }
+
+
+/* ================= MULTIPLAYER MENU ================= */
+#mpBtn{margin:12px auto 0;background:linear-gradient(90deg,#ffae3d,#ffd878);color:#1b1100;box-shadow:0 8px 28px #ffb03b40}
+.mpName{width:min(260px,82%);margin:14px auto 0;padding:12px 14px;border-radius:11px;border:1px solid #ffffff35;background:#0a1c2d;color:#fff;text-align:center;font:800 14px Inter,system-ui,Segoe UI,Arial,sans-serif;letter-spacing:.08em;outline:none}
+.mpName:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #54e6ff30}
+.mpName::placeholder{color:#7f98ad}
+#mpLobby{margin-top:18px}
+.lobbyTitle{font-size:11px;letter-spacing:.28em;color:#ffcf7a;font-weight:1000}
+#mpStatus{margin:14px auto 4px;max-width:380px;min-height:48px;font-size:15px;line-height:1.6;color:#cfe6f4}
+#mpStatus b{color:var(--cyan)}

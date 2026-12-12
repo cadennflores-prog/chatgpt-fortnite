@@ -121,3 +121,23 @@ Performance refactor (projectile pooling):
 - Reusable THREE.Vector3 scratch instances are used for player and bot firing calculations.
 - Static repeated scenery remains consolidated as InstancedMesh batches grouped by geometry, material, and world chunk. This preserves material, shadow, and culling behavior rather than merging incompatible meshes.
 - Projectile speeds, damage, lifetimes, collision checks, and the active projectile limit are unchanged.
+
+
+MULTIPLAYER UPDATE
+- New MULTIPLAYER button on the title screen (shown after you pick PC or Mobile), plus a name field. SOLO · VS BOTS is the original game.
+- Online matches have no AI bots: up to 16 real players, the storm, damage, pickups and the winner are decided by server.js.
+- Players are matched in a lobby; the match starts after a short countdown once the minimum player count is reached.
+- Online matches cannot be paused (Esc only releases the mouse; click the arena to look around again).
+- The island is now generated from a fixed seed so every player sees identical trees, rocks and pickups.
+
+RUNNING MULTIPLAYER
+1. Install Node.js 18 or newer.
+2. In this folder run:   node server.js
+3. Open http://localhost:8080 (NOT the python http.server page) in two browser tabs/windows and click MULTIPLAYER in each.
+   The default minimum is 2 players. To test alone with one tab:
+     Windows PowerShell:  $env:MIN_PLAYERS=1; node server.js
+     Windows cmd:         set MIN_PLAYERS=1 && node server.js
+     Mac / Linux:         MIN_PLAYERS=1 node server.js
+4. Friends on the same Wi-Fi can join at http://YOUR-COMPUTER-IP:8080. For internet play, host the folder on any Node host
+   (Render, Railway, Fly.io, a VPS). Set TRUST_PROXY=1 when behind a proxy. The page and the WebSocket must come from the same server.
+Server options (environment variables): PORT, MIN_PLAYERS, MAX_PLAYERS, LOBBY_COUNTDOWN (seconds), SPAWN_PROTECT_MS.
