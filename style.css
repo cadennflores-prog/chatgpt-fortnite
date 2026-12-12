@@ -35,3 +35,6 @@
 .graphicsDescription{min-height:34px;margin:13px 0 18px;color:#9fb6c9;font-size:11px;line-height:1.5}
 .doneSettings{display:block;width:100%;padding:12px}
 @media(max-width:650px){#hudSettings{top:122px;right:7px;padding:8px 10px;font-size:10px}.settingsCard{padding:25px 20px}.settingCopy small{max-width:190px}}
+
+/* Performance preference row */
+.performanceSetting{margin-top:4px}

@@ -4,15 +4,17 @@ const canvas=document.querySelector('#game');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',stencil:false,depth:true});
 // Fullscreen performance: limit the internal render resolution by pixel count,
 // not CSS size. This keeps 1440p/4K displays from multiplying GPU work wildly.
-const MAX_PIXEL_RATIO=1.35;
+const MAX_PIXEL_RATIO=1.25;
 const coarsePointer=matchMedia('(pointer: coarse)').matches;
-const MAX_RENDER_PIXELS=coarsePointer?2100000:3300000;
+let performanceMode=true;
+try{const savedPerformance=localStorage.getItem('dropzonePerformanceMode');if(savedPerformance!==null)performanceMode=savedPerformance==='true'}catch(e){}
+let MAX_RENDER_PIXELS=performanceMode?(coarsePointer?1650000:2650000):(coarsePointer?2100000:3500000);
 let adaptiveQualityScale=1,activePixelRatio=0,lowFpsSamples=0,highFpsSamples=0;
 function targetPixelRatio(){
  const viewportPixels=Math.max(1,innerWidth*innerHeight);
  const budgetRatio=Math.sqrt(MAX_RENDER_PIXELS/viewportPixels);
  const base=Math.min(window.devicePixelRatio||1,MAX_PIXEL_RATIO,budgetRatio);
- return Math.max(.5,base*adaptiveQualityScale);
+ return Math.max(.48,base*adaptiveQualityScale);
 }
 function applyRenderResolution(force=false){
  const next=targetPixelRatio();
@@ -135,7 +137,8 @@ addEnhancedGroundDetails();
 const OBSTACLE_CELL=16, obstacleBuckets=new Map();
 function obstacleKey(cx,cz){return cx+','+cz}
 for(const o of obstacles){const cx=Math.floor((o.x+110)/OBSTACLE_CELL),cz=Math.floor((o.z+110)/OBSTACLE_CELL),key=obstacleKey(cx,cz);if(!obstacleBuckets.has(key))obstacleBuckets.set(key,[]);obstacleBuckets.get(key).push(o)}
-function nearbyObstacles(x,z){const cx=Math.floor((x+110)/OBSTACLE_CELL),cz=Math.floor((z+110)/OBSTACLE_CELL),found=[];for(let ix=-1;ix<=1;ix++)for(let iz=-1;iz<=1;iz++){const bucket=obstacleBuckets.get(obstacleKey(cx+ix,cz+iz));if(bucket)found.push(...bucket)}return found}
+const nearbyObstacleScratch=[];
+function nearbyObstacles(x,z){const cx=Math.floor((x+110)/OBSTACLE_CELL),cz=Math.floor((z+110)/OBSTACLE_CELL),found=nearbyObstacleScratch;found.length=0;for(let ix=-1;ix<=1;ix++)for(let iz=-1;iz<=1;iz++){const bucket=obstacleBuckets.get(obstacleKey(cx+ix,cz+iz));if(bucket)for(let i=0;i<bucket.length;i++)found.push(bucket[i])}return found}
 
 // Low-poly hero models share base geometry. Each fighter gets a unique palette and
 // helmet silhouette; each model is merged into one vertex-coloured mesh to keep FPS high.
@@ -298,7 +301,12 @@ function setBotLOD(group,useLowDetail){
 }
 const player={group:makeCharacter(false),pos:new THREE.Vector3(0,0,0),health:100,shield:50,ammo:30,maxAmmo:30,reload:0,cooldown:0,invuln:0,kills:0,moveAmount:0,aiming:false,fireAnim:0,hitReact:0};
 const BOT_COUNT=32; // 60% more rivals than the original 20-bot match.
-const bots=[];const bullets=[];const pickups=[];const bulletGeo=new THREE.SphereGeometry(.14,8,8);const bulletPlayerMat=new THREE.MeshBasicMaterial({color:0xffef78});const bulletBotMat=new THREE.MeshBasicMaterial({color:0xff7777});
+const bots=[];const bullets=[];const pickups=[];
+const bulletGeo=new THREE.SphereGeometry(.14,6,6),MAX_ACTIVE_BULLETS=192;
+const bulletBatch=new THREE.InstancedMesh(bulletGeo,new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false}),MAX_ACTIVE_BULLETS);
+bulletBatch.count=0;bulletBatch.frustumCulled=false;bulletBatch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+bulletBatch.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(MAX_ACTIVE_BULLETS*3),3);bulletBatch.instanceColor.setUsage(THREE.DynamicDrawUsage);scene.add(bulletBatch);
+const bulletDummy=new THREE.Object3D(),bulletPlayerColor=new THREE.Color(0xffef78),bulletBotColor=new THREE.Color(0xff7777);
 const pickupGeo=new THREE.BoxGeometry(.85,.85,.85),pickupBandGeo=new THREE.BoxGeometry(.92,.16,.92);
 const pickupMats={health:new THREE.MeshStandardMaterial({color:0x35e884,emissive:0x0d6b35,emissiveIntensity:.35,roughness:.45}),shield:new THREE.MeshStandardMaterial({color:0x45c9ff,emissive:0x064e78,emissiveIntensity:.4,roughness:.4}),ammo:new THREE.MeshStandardMaterial({color:0xffd451,emissive:0x795000,emissiveIntensity:.3,roughness:.45}),band:new THREE.MeshBasicMaterial({color:0xeafaff})};
 function makePickup(type,x,z){const group=new THREE.Group();group.position.set(x,.75,z);const box=new THREE.Mesh(pickupGeo,pickupMats[type]);group.add(box);const band=new THREE.Mesh(pickupBandGeo,pickupMats.band);band.position.y=.03;group.add(band);scene.add(group);pickups.push({group,type,x,z,taken:false});}
@@ -316,6 +324,7 @@ const touchMove={x:0,y:0};let lookPointer=null,lastLookX=0,lastLookY=0;
 const overlay=document.querySelector('#overlay'),startBtn=document.querySelector('#startBtn'),subtitle=document.querySelector('#subtitle');
 const pcModeBtn=document.querySelector('#pcMode'),mobileModeBtn=document.querySelector('#mobileMode'),controlGuide=document.querySelector('#controlGuide');
 const settingsPanel=document.querySelector('#settingsPanel'),oldGraphicsToggle=document.querySelector('#oldGraphicsToggle'),oldGraphicsState=document.querySelector('#oldGraphicsState'),graphicsDescription=document.querySelector('#graphicsDescription');
+const performanceToggle=document.querySelector('#performanceToggle'),performanceState=document.querySelector('#performanceState'),performanceDescription=document.querySelector('#performanceDescription');
 let settingsOpen=false,settingsReturnWasStarted=false,settingsReturnWasPaused=false,oldGraphics=false;
 try{oldGraphics=localStorage.getItem('dropzoneOldGraphics')==='true'}catch(e){}
 function applyGraphicsMode(){worldDetails.visible=!oldGraphics;ground.material=oldGraphics?groundMat:detailedGroundMat;oldGraphicsToggle.classList.toggle('is-on',oldGraphics);oldGraphicsToggle.setAttribute('aria-pressed',String(oldGraphics));oldGraphicsState.textContent=oldGraphics?'ON':'OFF';graphicsDescription.textContent=oldGraphics?'Old graphics are active: simpler ground and no extra foliage or structure trim for a lighter look.':'Enhanced graphics are active: textured ground, extra foliage, shrubs, crates, barrels and detailed structures.';try{localStorage.setItem('dropzoneOldGraphics',String(oldGraphics))}catch(e){}}
@@ -326,8 +335,11 @@ const hud={hp:document.querySelector('#hpNum'),shield:document.querySelector('#s
 let uiAccumulator=0;
 function showToast(text){toastEl.textContent=text;toastLeft=1.7}
 applyGraphicsMode();
+applyPerformanceMode();
 document.querySelector('#menuSettings').addEventListener('click',openSettings);document.querySelector('#hudSettings').addEventListener('click',openSettings);document.querySelector('#closeSettings').addEventListener('click',closeSettings);document.querySelector('#doneSettings').addEventListener('click',closeSettings);
 oldGraphicsToggle.addEventListener('click',()=>{oldGraphics=!oldGraphics;applyGraphicsMode()});
+function applyPerformanceMode(){MAX_RENDER_PIXELS=performanceMode?(coarsePointer?1650000:2650000):(coarsePointer?2100000:3500000);adaptiveQualityScale=1;lowFpsSamples=0;highFpsSamples=0;applyRenderResolution(true);performanceToggle.classList.toggle('is-on',performanceMode);performanceToggle.setAttribute('aria-pressed',String(performanceMode));performanceState.textContent=performanceMode?'ON':'OFF';performanceDescription.textContent=performanceMode?'Performance Boost is ON: lower render pixel budget and earlier distant-bot detail reduction for smoother play.':'Performance Boost is OFF: higher render resolution and more nearby bot detail.';try{localStorage.setItem('dropzonePerformanceMode',String(performanceMode))}catch(e){}}
+performanceToggle.addEventListener('click',()=>{performanceMode=!performanceMode;applyPerformanceMode()});
 function requestMouseLook(){
  if(!started||gameOver||paused||mouseLocked)return;
  try{
@@ -376,10 +388,11 @@ document.addEventListener('mousedown',e=>{if(e.button===0&&mouseLocked)fireHeld=
 function reloadWeapon(){if(player.reload<=0&&player.ammo<player.maxAmmo){player.reload=1.25;showToast('RELOADING…')}}
 
 // Spread the larger rival squad evenly around the outer ring.
-for(let i=0;i<BOT_COUNT;i++){let a=(i/BOT_COUNT)*Math.PI*2+rand(-.11,.11),r=rand(48,86),x=Math.sin(a)*r,z=Math.cos(a)*r;const group=makeCharacter(true,i+1);group.position.set(x,0,z);bots.push({group,pos:new THREE.Vector3(x,0,z),health:70,shield:rand(0,25),alive:true,fire:rand(.5,2.4),strafe:Math.random()<.5?-1:1,wander:rand(0,6.28),hitFlash:0,hitReact:0,fireAnim:0,target:null,targetHold:0});}
+for(let i=0;i<BOT_COUNT;i++){let a=(i/BOT_COUNT)*Math.PI*2+rand(-.11,.11),r=rand(48,86),x=Math.sin(a)*r,z=Math.cos(a)*r;const group=makeCharacter(true,i+1);group.position.set(x,0,z);bots.push({group,pos:new THREE.Vector3(x,0,z),health:70,shield:rand(0,25),alive:true,fire:rand(.5,2.4),strafe:Math.random()<.5?-1:1,wander:rand(0,6.28),hitFlash:0,hitReact:0,fireAnim:0,target:null,targetHold:0,motionScratch:new THREE.Vector3(),dirScratch:new THREE.Vector3(),nextScratch:new THREE.Vector3(),strafeScratch:new THREE.Vector3()});}
 
-function cameraForward(){return new THREE.Vector3(Math.sin(camYaw)*Math.cos(camPitch),Math.sin(camPitch),-Math.cos(camYaw)*Math.cos(camPitch)).normalize()}
-function addBullet(origin,direction,owner,damage,shooter=null){const mesh=new THREE.Mesh(bulletGeo,owner==='player'?bulletPlayerMat:bulletBotMat);mesh.position.copy(origin);scene.add(mesh);bullets.push({mesh,vel:direction.clone().normalize().multiplyScalar(owner==='player'?57:31),owner,shooter,damage,life:owner==='player'?1.45:2.7});}
+const cameraForwardScratch=new THREE.Vector3();
+function cameraForward(){return cameraForwardScratch.set(Math.sin(camYaw)*Math.cos(camPitch),Math.sin(camPitch),-Math.cos(camYaw)*Math.cos(camPitch)).normalize()}
+function addBullet(origin,direction,owner,damage,shooter=null){if(bullets.length>=MAX_ACTIVE_BULLETS)return;bullets.push({position:origin.clone(),vel:direction.clone().normalize().multiplyScalar(owner==='player'?57:31),owner,shooter,damage,life:owner==='player'?1.45:2.7});bulletBatch.count=bullets.length;}
 function firePlayer(){
  if(player.cooldown>0||player.reload>0)return;
  if(player.ammo<=0){reloadWeapon();return}
@@ -443,15 +456,16 @@ function animateCharacter(group,dt,moveAmount,runFactor=0,fireKick=0,reloadBlend
  if(rig.shadow){rig.shadow.scale.set(1+blend*.08,1+blend*.08,1);rig.shadow.material.opacity=.22-blend*.035;}
  group.position.y=bounce*.35;
 }
+const playerForwardScratch=new THREE.Vector3(),playerRightScratch=new THREE.Vector3(),playerMoveScratch=new THREE.Vector3(),playerNextScratch=new THREE.Vector3();
 function updatePlayer(dt){
- let forward=new THREE.Vector3(Math.sin(camYaw),0,-Math.cos(camYaw));
- let right=new THREE.Vector3(Math.cos(camYaw),0,Math.sin(camYaw));
- let move=new THREE.Vector3();
+ const forward=playerForwardScratch.set(Math.sin(camYaw),0,-Math.cos(camYaw));
+ const right=playerRightScratch.set(Math.cos(camYaw),0,Math.sin(camYaw));
+ const move=playerMoveScratch.set(0,0,0);
  if(mobileMode){move.addScaledVector(forward,-touchMove.y);move.addScaledVector(right,touchMove.x);}
  else{if(keys.w)move.add(forward);if(keys.s)move.sub(forward);if(keys.d)move.add(right);if(keys.a)move.sub(right);}
  if(move.lengthSq()>1)move.normalize();
  const sprinting=!!keys.shift,speed=sprinting?17:11.5;
- const next=player.pos.clone().addScaledVector(move,speed*dt);collideWorld(next,.8);player.pos.copy(next);
+ const next=playerNextScratch.copy(player.pos).addScaledVector(move,speed*dt);collideWorld(next,.8);player.pos.copy(next);
  player.group.position.set(player.pos.x,0,player.pos.z);
  const moving=move.lengthSq()>.01;
  const targetYaw=moving?Math.atan2(-move.x,-move.z):-camYaw;
@@ -470,8 +484,9 @@ function updateBots(dt){
   if(!b.alive)continue;
   const playerDistanceSq=b.pos.distanceToSquared(player.pos);
   // Hysteresis prevents detail switching from flickering at the cutoff.
-  if(!b.group.userData.lowLod&&playerDistanceSq>58*58)setBotLOD(b.group,true);
-  else if(b.group.userData.lowLod&&playerDistanceSq<48*48)setBotLOD(b.group,false);
+  const lodFar=performanceMode?42:58,lodNear=performanceMode?34:48;
+  if(!b.group.userData.lowLod&&playerDistanceSq>lodFar*lodFar)setBotLOD(b.group,true);
+  else if(b.group.userData.lowLod&&playerDistanceSq<lodNear*lodNear)setBotLOD(b.group,false);
   // Pick the closest nearby opponent (player or another bot), so the arena
   // becomes a free-for-all instead of every rival focusing only on the player.
   b.targetHold-=dt;
@@ -483,15 +498,15 @@ function updateBots(dt){
    b.target=best;b.targetHold=rand(1.1,2.2);
   }
   const target=b.target;
-  let motion=new THREE.Vector3(),distance=999,dir=new THREE.Vector3();
+  const motion=b.motionScratch.set(0,0,0),dir=b.dirScratch.set(0,0,0);let distance=999;
   if(target){
    const targetPos=target.pos;dir.copy(targetPos).sub(b.pos);distance=dir.length();dir.normalize();
    if(distance>13)motion.add(dir);else if(distance<8)motion.sub(dir);
-   motion.add(new THREE.Vector3(-dir.z,0,dir.x).multiplyScalar(b.strafe*.42));
+   motion.add(b.strafeScratch.set(-dir.z,0,dir.x).multiplyScalar(b.strafe*.42));
   }else{
    b.wander+=dt*.5;motion.set(Math.sin(b.wander),0,Math.cos(b.wander)).multiplyScalar(.5);
   }
-  if(motion.lengthSq()>0){motion.normalize().multiplyScalar(5.1*dt);const next=b.pos.clone().add(motion);collideWorld(next,.75);b.pos.copy(next);b.group.position.copy(b.pos)}
+  if(motion.lengthSq()>0){motion.normalize().multiplyScalar(5.1*dt);const next=b.nextScratch.copy(b.pos).add(motion);collideWorld(next,.75);b.pos.copy(next);b.group.position.copy(b.pos)}
   if(target){const faceYaw=Math.atan2(-dir.x,-dir.z),turn=Math.atan2(Math.sin(faceYaw-b.group.rotation.y),Math.cos(faceYaw-b.group.rotation.y));b.group.rotation.y+=turn*Math.min(1,dt*9);}
   const botRig=b.group.userData.rig;botRig.phase+=dt*(motion.lengthSq()>0?10.2:1.4);const botRun=target&&distance>22?0.45:0;
   if(!b.group.userData.lowLod)animateCharacter(b.group,dt,motion.lengthSq()>0?1:0,botRun,b.fireAnim||0,0,b.strafe*.42,b.hitReact||0);
@@ -501,14 +516,22 @@ function updateBots(dt){
   if(b.hitFlash>0)b.hitFlash-=dt;
  }
 }
-function updateBullets(dt){for(let i=bullets.length-1;i>=0;i--){const q=bullets[i];q.mesh.position.addScaledVector(q.vel,dt);q.life-=dt;const p=q.mesh.position;let remove=q.life<=0||Math.abs(p.x)>112||Math.abs(p.z)>112;
+const BOT_GRID_CELL=12,botBuckets=new Map();
+function botBucketKey(x,z){return x+','+z}
+function rebuildBotGrid(){for(const bucket of botBuckets.values())bucket.length=0;for(const b of bots){if(!b.alive)continue;const gx=Math.floor(b.pos.x/BOT_GRID_CELL),gz=Math.floor(b.pos.z/BOT_GRID_CELL),key=botBucketKey(gx,gz);let bucket=botBuckets.get(key);if(!bucket){bucket=[];botBuckets.set(key,bucket)}bucket.push(b)}}
+function bulletHitsBot(q,p,playerShot){const cx=Math.floor(p.x/BOT_GRID_CELL),cz=Math.floor(p.z/BOT_GRID_CELL);for(let ix=-1;ix<=1;ix++)for(let iz=-1;iz<=1;iz++){const bucket=botBuckets.get(botBucketKey(cx+ix,cz+iz));if(!bucket)continue;for(const b of bucket){if(!b.alive||b===q.shooter)continue;const dx=p.x-b.pos.x,dy=p.y-(b.pos.y+1.35),dz=p.z-b.pos.z;if(dx*dx+dy*dy+dz*dz<1.32){damageBot(b,q.damage,playerShot);return true}}}return false}
+function updateBullets(dt){for(let i=bullets.length-1;i>=0;i--){const q=bullets[i];q.position.addScaledVector(q.vel,dt);q.life-=dt;const p=q.position;let remove=q.life<=0||Math.abs(p.x)>112||Math.abs(p.z)>112;
  if(!remove&&p.y<5.5){for(const o of nearbyObstacles(p.x,p.z)){const dx=p.x-o.x,dz=p.z-o.z,rr=o.r*.78;if(dx*dx+dz*dz<rr*rr){remove=true;break}}}
- if(!remove&&q.owner==='player'){for(const b of bots){if(!b.alive)continue;const dx=p.x-b.pos.x,dy=p.y-(b.pos.y+1.35),dz=p.z-b.pos.z;if(dx*dx+dy*dy+dz*dz<1.32){damageBot(b,q.damage,true);remove=true;break}}}
- else if(!remove&&q.owner==='bot'){for(const b of bots){if(!b.alive||b===q.shooter)continue;const dx=p.x-b.pos.x,dy=p.y-(b.pos.y+1.35),dz=p.z-b.pos.z;if(dx*dx+dy*dy+dz*dz<1.32){damageBot(b,q.damage,false);remove=true;break}}if(!remove){const dx=p.x-player.pos.x,dy=p.y-(player.pos.y+1.3),dz=p.z-player.pos.z;if(dx*dx+dy*dy+dz*dz<1.1025){if(player.invuln<=0){applyDamage(player,q.damage);player.invuln=.12}remove=true;}}}
- if(remove){scene.remove(q.mesh);bullets.splice(i,1)}}}
+ if(!remove&&bulletHitsBot(q,p,q.owner==='player'))remove=true;
+ if(!remove&&q.owner==='bot'){const dx=p.x-player.pos.x,dy=p.y-(player.pos.y+1.3),dz=p.z-player.pos.z;if(dx*dx+dy*dy+dz*dz<1.1025){if(player.invuln<=0){applyDamage(player,q.damage);player.invuln=.12}remove=true}}
+ if(remove)bullets.splice(i,1)}
+ for(let i=0;i<bullets.length;i++){const q=bullets[i];bulletDummy.position.copy(q.position);bulletDummy.scale.setScalar(1);bulletDummy.updateMatrix();bulletBatch.setMatrixAt(i,bulletDummy.matrix);bulletBatch.setColorAt(i,q.owner==='player'?bulletPlayerColor:bulletBotColor)}
+ bulletBatch.count=bullets.length;bulletBatch.instanceMatrix.needsUpdate=true;if(bulletBatch.instanceColor)bulletBatch.instanceColor.needsUpdate=true;
+}
 function updatePickups(dt){const now=performance.now()*.002;for(const p of pickups){if(p.taken)continue;p.group.rotation.y+=dt*1.2;p.group.position.y=.72+Math.sin(now+p.x)*.12;if(Math.hypot(p.x-player.pos.x,p.z-player.pos.z)<1.7){p.taken=true;scene.remove(p.group);if(p.type==='health'){player.health=Math.min(100,player.health+28);showToast('HEALTH +28')}else if(p.type==='shield'){player.shield=Math.min(100,player.shield+28);showToast('SHIELD +28')}else{player.ammo=Math.min(player.maxAmmo,player.ammo+12);showToast('AMMO +12')}}}}
 function updateZone(dt){zone.elapsed+=dt;const progress=THREE.MathUtils.clamp((zone.elapsed-12)/zone.duration,0,1);const r=94-(94-zone.minRadius)*progress;setZoneRadius(r);if(Math.hypot(player.pos.x-zone.x,player.pos.z-zone.z)>zone.radius){zone.nextDamage-=dt;if(zone.nextDamage<=0){applyDamage(player,6);zone.nextDamage=1}}else zone.nextDamage=0;for(const b of bots){if(b.alive&&Math.hypot(b.pos.x,b.pos.z)>zone.radius&&Math.random()<dt*.65){b.health-=4;if(b.health<=0){b.alive=false;scene.remove(b.group);player.kills++}}}}
-function updateCamera(dt){const forward=new THREE.Vector3(Math.sin(camYaw),0,-Math.cos(camYaw));const desired=player.pos.clone().addScaledVector(forward,-8.5).add(new THREE.Vector3(0,3.9,0));camera.position.lerp(desired,1-Math.exp(-dt*7));const target=player.pos.clone().add(new THREE.Vector3(0,1.55,0)).add(cameraForward().multiplyScalar(12));camera.lookAt(target);}
+const cameraForwardFlatScratch=new THREE.Vector3(),cameraDesiredScratch=new THREE.Vector3(),cameraTargetScratch=new THREE.Vector3();
+function updateCamera(dt){const forward=cameraForwardFlatScratch.set(Math.sin(camYaw),0,-Math.cos(camYaw));const desired=cameraDesiredScratch.copy(player.pos).addScaledVector(forward,-8.5);desired.y+=3.9;camera.position.lerp(desired,1-Math.exp(-dt*7));const target=cameraTargetScratch.copy(player.pos);target.y+=1.55;target.addScaledVector(cameraForward(),12);camera.lookAt(target);}
 function updateHUD(){hud.hp.textContent=Math.max(0,Math.ceil(player.health));hud.shield.textContent=Math.max(0,Math.ceil(player.shield));hud.hpBar.style.width=THREE.MathUtils.clamp(player.health,0,100)+'%';hud.shieldBar.style.width=THREE.MathUtils.clamp(player.shield,0,100)+'%';hud.ammo.textContent=player.ammo;hud.kills.textContent=player.kills;let alive=1;for(const b of bots)if(b.alive)alive++;hud.remaining.textContent=alive;hud.zone.textContent=Math.hypot(player.pos.x,player.pos.z)>zone.radius?'⚠ OUTSIDE STORM':'SAFE ZONE';}
 function drawMinimap(){const c=mctx,w=304,h=304,scale=2.68;c.clearRect(0,0,w,h);c.fillStyle='#0b1e2b';c.fillRect(0,0,w,h);c.strokeStyle='#70e8ff';c.lineWidth=3;c.beginPath();c.arc(152,152,zone.radius*scale,0,Math.PI*2);c.stroke();c.fillStyle='#ff7777';for(const b of bots)if(b.alive){c.beginPath();c.arc(152+b.pos.x*scale,152+b.pos.z*scale,3.4,0,Math.PI*2);c.fill()}c.fillStyle='#fff';c.beginPath();c.arc(152+player.pos.x*scale,152+player.pos.z*scale,5,0,Math.PI*2);c.fill();}
 function endMatch(won){gameOver=true;started=false;document.querySelector('#mobileControls').style.display='none';document.exitPointerLock?.();overlay.style.display='grid';document.querySelector('.eyebrow').textContent=won?'CHAMPION':'MATCH OVER';document.querySelector('h1').innerHTML=won?'VICTORY<br><span>ROYALE</span>':'GAME<br><span>OVER</span>';subtitle.innerHTML=(won?'You survived the drop and cleared the arena.':'The arena got the better of you this time.')+'<br><b>Eliminations: '+player.kills+'</b>';startBtn.textContent='PLAY AGAIN';}
@@ -519,8 +542,8 @@ function animate(){
  requestAnimationFrame(animate);
  const dt=Math.min(clock.getDelta(),.04);
  if(started&&!paused&&!gameOver){
-  updatePlayer(dt);updateBots(dt);updateBullets(dt);updatePickups(dt);updateZone(dt);updateCamera(dt);
-  uiAccumulator+=dt;if(uiAccumulator>=.12){updateHUD();drawMinimap();uiAccumulator=0;}
+  updatePlayer(dt);updateBots(dt);rebuildBotGrid();updateBullets(dt);updatePickups(dt);updateZone(dt);updateCamera(dt);
+  uiAccumulator+=dt;if(uiAccumulator>=.18){updateHUD();drawMinimap();uiAccumulator=0;}
   if(toastLeft>0){toastLeft-=dt;if(toastLeft<=0)toastEl.textContent=''}
   if(damageFlash>0){damageFlash-=dt;if(damageFlash<=0)document.querySelector('#damageflash').style.opacity='0'}
   if(player.health<=0)endMatch(false);else if(bots.every(b=>!b.alive))endMatch(true);

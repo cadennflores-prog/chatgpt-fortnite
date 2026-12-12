@@ -55,3 +55,13 @@ LATEST UPDATE
 - OLD GRAPHICS ON restores the simpler original look; OFF enables enhanced ground texture, foliage, shrubs, settlement trim, crates and barrels.
 - Graphics preference is saved in this browser.
 - Preserves the 32-bot match, PC/mobile selection, mobile joystick/actions, no-jump controls, weapon model and fullscreen adaptive resolution.
+
+
+LATEST PERFORMANCE UPDATE
+- Added a persistent PERFORMANCE BOOST switch in Settings (ON by default).
+- Performance Boost uses a lower internal render-pixel budget, earlier distant-bot LOD, and adaptive resolution when FPS remains low.
+- Converted live bullets into one InstancedMesh draw call instead of one draw call per projectile.
+- Added a spatial bot grid so projectile collision checks only inspect nearby bots instead of scanning the full squad for every bullet.
+- Reused movement, camera, and obstacle-query vectors/arrays to reduce garbage creation during gameplay.
+- Reduced projectile geometry complexity and slightly lowered minimap/HUD refresh work.
+- Keeps the 32-bot match, enhanced/old graphics selector, detailed weapons, animations, PC/mobile controls and fullscreen behavior.
