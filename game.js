@@ -168,8 +168,10 @@ const zoneGlow=new THREE.Mesh(new THREE.RingGeometry(.987,1.013,96),new THREE.Me
 let lastZoneRenderRadius=zone.radius;
 function setZoneRadius(r){zone.radius=r;if(Math.abs(r-lastZoneRenderRadius)<.08)return;lastZoneRenderRadius=r;zoneRing.scale.set(r,r,1);zoneGlow.scale.set(r,r,1)}
 
-let started=false,gameOver=false,paused=false,mouseLocked=false,everMouseLocked=false,camYaw=0,camPitch=.12,fireHeld=false,toastLeft=0,damageFlash=0;const keys={};
+let started=false,gameOver=false,paused=false,mouseLocked=false,everMouseLocked=false,camYaw=0,camPitch=.12,fireHeld=false,toastLeft=0,damageFlash=0,mobileMode=false;const keys={};
+const touchMove={x:0,y:0};let lookPointer=null,lastLookX=0,lastLookY=0;
 const overlay=document.querySelector('#overlay'),startBtn=document.querySelector('#startBtn'),subtitle=document.querySelector('#subtitle');
+const pcModeBtn=document.querySelector('#pcMode'),mobileModeBtn=document.querySelector('#mobileMode'),controlGuide=document.querySelector('#controlGuide');
 const toastEl=document.querySelector('#toast');const minimap=document.querySelector('#minimap'),mctx=minimap.getContext('2d');
 const hud={hp:document.querySelector('#hpNum'),shield:document.querySelector('#shieldNum'),hpBar:document.querySelector('#hpBar'),shieldBar:document.querySelector('#shieldBar'),ammo:document.querySelector('#ammo'),kills:document.querySelector('#kills'),remaining:document.querySelector('#remaining'),zone:document.querySelector('#zoneText'),damage:document.querySelector('#damageflash')};
 let uiAccumulator=0;
@@ -181,18 +183,15 @@ function requestMouseLook(){
   if(result&&typeof result.catch==='function')result.catch(()=>showToast('CLICK THE ARENA TO ENABLE MOUSE LOOK'));
  }catch(err){showToast('CLICK THE ARENA TO ENABLE MOUSE LOOK')}
 }
-function startMatch(){
- if(gameOver){location.reload();return;}
- started=true;gameOver=false;paused=false;overlay.style.display='none';
- showToast('MOVE YOUR MOUSE TO LOOK — CLICK THE ARENA IF NEEDED');
- requestMouseLook();
-}
+function chooseMode(isMobile){mobileMode=isMobile;pcModeBtn.classList.toggle('selected',!isMobile);mobileModeBtn.classList.toggle('selected',isMobile);startBtn.style.display='inline-block';document.querySelector('#modePicker').style.display='none';controlGuide.innerHTML=isMobile?'<div><b>LEFT STICK</b> — Move</div><div><b>DRAG RIGHT SIDE</b> — Look / aim</div><div><b>FIRE</b> — Shoot</div><div><b>JUMP</b> — Jump</div><div><b>RUN</b> — Sprint</div><div><b>RELOAD</b> — Reload</div>':'<div><b>W A S D</b> — Move</div><div><b>MOUSE</b> — Look around / aim</div><div><b>LEFT CLICK</b> — Fire</div><div><b>SHIFT</b> — Sprint</div><div><b>SPACE</b> — Jump</div><div><b>R</b> — Reload</div>';document.querySelector('#modeFoot').textContent=isMobile?'Touch controls enabled · Rotate your device for the best view':'Keyboard and mouse controls enabled';}
+pcModeBtn.addEventListener('click',()=>chooseMode(false));mobileModeBtn.addEventListener('click',()=>chooseMode(true));
+function startMatch(){if(gameOver){location.reload();return;}started=true;gameOver=false;paused=false;overlay.style.display='none';document.querySelector('#mobileControls').style.display=mobileMode?'block':'none';if(mobileMode){showToast('GOOD LUCK — SURVIVE THE DROP');}else{showToast('MOVE YOUR MOUSE TO LOOK — CLICK THE ARENA IF NEEDED');requestMouseLook();}}
 startBtn.addEventListener('click',startMatch);
 document.addEventListener('pointerlockchange',()=>{
  const locked=document.pointerLockElement===canvas;
  mouseLocked=locked;
  if(locked){everMouseLocked=true;showToast('MOUSE LOOK ENABLED');}
- else if(started&&!gameOver&&everMouseLocked){
+ else if(started&&!mobileMode&&!gameOver&&everMouseLocked){
   paused=true;fireHeld=false;overlay.style.display='grid';
   subtitle.textContent='Match paused. Click RESUME to jump back into the arena.';
   startBtn.textContent='RESUME MATCH';
@@ -201,7 +200,7 @@ document.addEventListener('pointerlockchange',()=>{
 document.addEventListener('pointerlockerror',()=>showToast('MOUSE LOOK UNAVAILABLE — CLICK THE GAME AREA'));
 canvas.addEventListener('click',()=>{if(started&&!gameOver&&!paused&&!mouseLocked)requestMouseLook()});
 document.addEventListener('mousemove',e=>{
- if(mouseLocked&&started&&!paused){
+ if(mouseLocked&&started&&!paused&&!mobileMode){
   const sensitivity=.0028;
   camYaw+=e.movementX*sensitivity;
   camPitch=THREE.MathUtils.clamp(camPitch-e.movementY*sensitivity,-.3,.78);
@@ -209,6 +208,19 @@ document.addEventListener('mousemove',e=>{
 });
 document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k===' '&&started&&!paused&&!gameOver){e.preventDefault();if(!keys[' ']&&player.jumpY<=0.001){player.jumpVelocity=10.5;}}keys[k]=true;if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();if(k==='r')reloadWeapon();});
 document.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function jumpPlayer(){if(started&&!paused&&!gameOver&&player.jumpY<=.001)player.jumpVelocity=10.5;}
+const stickBase=document.querySelector('#stickBase'),stickKnob=document.querySelector('#stickKnob');let stickId=null;
+stickBase.addEventListener('pointerdown',e=>{if(!mobileMode)return;stickId=e.pointerId;stickBase.setPointerCapture(stickId);moveStick(e);});
+stickBase.addEventListener('pointermove',e=>{if(e.pointerId===stickId)moveStick(e);});
+function moveStick(e){const r=stickBase.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=e.clientX-cx,dy=e.clientY-cy;const max=r.width*.31,len=Math.hypot(dx,dy);if(len>max){dx*=max/len;dy*=max/len;}touchMove.x=dx/max;touchMove.y=dy/max;stickKnob.style.transform=`translate(${dx}px,${dy}px)`;}
+function resetStick(){stickId=null;touchMove.x=0;touchMove.y=0;stickKnob.style.transform='translate(0,0)';}
+stickBase.addEventListener('pointerup',resetStick);stickBase.addEventListener('pointercancel',resetStick);
+const lookSurface=document.querySelector('#game');lookSurface.addEventListener('pointerdown',e=>{if(!mobileMode||!started||e.clientX<innerWidth*.38)return;lookPointer=e.pointerId;lastLookX=e.clientX;lastLookY=e.clientY;lookSurface.setPointerCapture(lookPointer);});
+lookSurface.addEventListener('pointermove',e=>{if(!mobileMode||e.pointerId!==lookPointer)return;const dx=e.clientX-lastLookX,dy=e.clientY-lastLookY;lastLookX=e.clientX;lastLookY=e.clientY;camYaw+=dx*.006;camPitch=THREE.MathUtils.clamp(camPitch-dy*.005,-.3,.78);});
+function endLook(e){if(e.pointerId===lookPointer)lookPointer=null;}lookSurface.addEventListener('pointerup',endLook);lookSurface.addEventListener('pointercancel',endLook);
+const holdButton=(id,down,up=()=>{})=>{const el=document.querySelector(id);el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);down();});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,up));};
+holdButton('#fireTouch',()=>fireHeld=true,()=>fireHeld=false);holdButton('#sprintTouch',()=>keys.shift=true,()=>keys.shift=false);
+document.querySelector('#jumpTouch').addEventListener('pointerdown',e=>{e.preventDefault();jumpPlayer();});document.querySelector('#reloadTouch').addEventListener('pointerdown',e=>{e.preventDefault();reloadWeapon();});
 document.addEventListener('mousedown',e=>{if(e.button===0&&mouseLocked)fireHeld=true});document.addEventListener('mouseup',e=>{if(e.button===0)fireHeld=false});
 function reloadWeapon(){if(player.reload<=0&&player.ammo<player.maxAmmo){player.reload=1.25;showToast('RELOADING…')}}
 
@@ -261,7 +273,7 @@ function animateCharacter(group,dt,moveAmount,runFactor=0,fireKick=0,reloadBlend
  rig.weapon.position.y=-.56+Math.sin(reloadBlend*Math.PI)*.16;
  rig.weapon.rotation.x=-rig.fireKick*.28;
 }
-function updatePlayer(dt){let forward=new THREE.Vector3(Math.sin(camYaw),0,-Math.cos(camYaw));let right=new THREE.Vector3(Math.cos(camYaw),0,Math.sin(camYaw));let move=new THREE.Vector3();if(keys.w)move.add(forward);if(keys.s)move.sub(forward);if(keys.d)move.add(right);if(keys.a)move.sub(right);if(move.lengthSq()>0)move.normalize();let speed=keys.shift?17:11.5;const next=player.pos.clone().addScaledVector(move,speed*dt);collideWorld(next,.8);player.pos.copy(next);player.jumpVelocity-=24*dt;player.jumpY=Math.max(0,player.jumpY+player.jumpVelocity*dt);if(player.jumpY===0)player.jumpVelocity=0;player.group.position.set(player.pos.x,player.jumpY,player.pos.z);if(move.lengthSq()>.01)player.group.rotation.y=Math.atan2(-move.x,-move.z);else player.group.rotation.y=-camYaw;const moving=move.lengthSq()>.01;const runFactor=keys.shift?1:0;const rig=player.group.userData.rig;rig.phase+=dt*(keys.shift?13:9);animateCharacter(player.group,dt,moving?1:0,runFactor,player.fireAnim||0,player.reload>0?THREE.MathUtils.clamp(1-player.reload/1.25,0,1):0);player.fireAnim=Math.max(0,(player.fireAnim||0)-dt*6);if(player.cooldown>0)player.cooldown-=dt;if(player.invuln>0)player.invuln-=dt;if(player.reload>0){player.reload-=dt;if(player.reload<=0){player.ammo=player.maxAmmo;showToast('RELOADED')}}if(fireHeld)firePlayer();}
+function updatePlayer(dt){let forward=new THREE.Vector3(Math.sin(camYaw),0,-Math.cos(camYaw));let right=new THREE.Vector3(Math.cos(camYaw),0,Math.sin(camYaw));let move=new THREE.Vector3();if(mobileMode){move.addScaledVector(forward,-touchMove.y);move.addScaledVector(right,touchMove.x);}else{if(keys.w)move.add(forward);if(keys.s)move.sub(forward);if(keys.d)move.add(right);if(keys.a)move.sub(right);}if(move.lengthSq()>1)move.normalize();let speed=keys.shift?17:11.5;const next=player.pos.clone().addScaledVector(move,speed*dt);collideWorld(next,.8);player.pos.copy(next);player.jumpVelocity-=24*dt;player.jumpY=Math.max(0,player.jumpY+player.jumpVelocity*dt);if(player.jumpY===0)player.jumpVelocity=0;player.group.position.set(player.pos.x,player.jumpY,player.pos.z);if(move.lengthSq()>.01)player.group.rotation.y=Math.atan2(-move.x,-move.z);else player.group.rotation.y=-camYaw;const moving=move.lengthSq()>.01;const runFactor=keys.shift?1:0;const rig=player.group.userData.rig;rig.phase+=dt*(keys.shift?13:9);animateCharacter(player.group,dt,moving?1:0,runFactor,player.fireAnim||0,player.reload>0?THREE.MathUtils.clamp(1-player.reload/1.25,0,1):0);player.fireAnim=Math.max(0,(player.fireAnim||0)-dt*6);if(player.cooldown>0)player.cooldown-=dt;if(player.invuln>0)player.invuln-=dt;if(player.reload>0){player.reload-=dt;if(player.reload<=0){player.ammo=player.maxAmmo;showToast('RELOADED')}}if(fireHeld)firePlayer();}
 function updateBots(dt){
  for(const b of bots){
   if(!b.alive)continue;

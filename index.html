@@ -26,10 +26,16 @@
 <div id="overlay"><div class="card">
  <div class="eyebrow">A NEW 3D BATTLE ROYALE</div><h1>DROPZONE<br><span>ROYALE</span></h1>
  <p class="subtitle" id="subtitle">Drop into the arena, collect supplies, and outlast 20 rival bots. Stay inside the shrinking storm circle.</p>
- <button id="startBtn">DROP IN</button>
- <div class="controls"><div><b>W A S D</b> — Move</div><div><b>MOUSE</b> — Look around / aim</div><div><b>LEFT CLICK</b> — Fire</div><div><b>SHIFT</b> — Sprint</div><div><b>SPACE</b> — Jump</div><div><b>R</b> — Reload</div></div>
- <div class="foot">3D graphics powered by WebGL · Best on desktop with a mouse</div>
+ <div id="modePicker"><button id="pcMode" class="modeBtn">PC</button><button id="mobileMode" class="modeBtn">MOBILE</button></div>
+ <button id="startBtn" style="display:none">DROP IN</button>
+ <div class="controls" id="controlGuide"><div><b>W A S D</b> — Move</div><div><b>MOUSE</b> — Look around / aim</div><div><b>LEFT CLICK</b> — Fire</div><div><b>SHIFT</b> — Sprint</div><div><b>SPACE</b> — Jump</div><div><b>R</b> — Reload</div></div>
+ <div class="foot" id="modeFoot">Choose PC or Mobile to see your controls.</div>
  </div></div>
+<div id="mobileControls" aria-label="Mobile game controls">
+ <div id="stickBase"><div id="stickKnob"></div></div>
+ <div id="lookHint">DRAG TO LOOK</div>
+ <div id="mobileActions"><button id="fireTouch">FIRE</button><button id="jumpTouch">JUMP</button><button id="sprintTouch">RUN</button><button id="reloadTouch">RELOAD</button></div>
+</div>
 <script type="module" src="game.js"></script>
 </body>
 </html>
