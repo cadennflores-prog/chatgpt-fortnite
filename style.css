@@ -181,3 +181,22 @@ body.mobile-playing #bottom{left:50%;right:auto;transform:translateX(-50%);botto
 .voteBtns button{flex:1;margin:0;padding:10px 0;font-size:14px;letter-spacing:.14em;background:linear-gradient(145deg,#263e55,#12263a);color:#eafaff;border:1px solid #ffffff35;box-shadow:none}
 .voteBtns button.is-on{background:linear-gradient(145deg,#5eead4,#22b8cf);color:#04202e;border-color:#ffffffaa}
 #voteTally{margin-top:8px;font-size:12px;letter-spacing:.1em;color:#afc2d2;font-weight:800}
+
+/* 3D lobby: the title screen becomes a lobby with your fighter on a stage */
+#lobbyPlate{display:none}
+body.lobbyMode #hud{display:none}
+body.lobbyMode .bgFx{display:none}
+body.lobbyMode #overlay{background:linear-gradient(90deg,#030a14ee 0%,#030a14b8 34%,#030a1400 62%);place-items:center start;padding-left:max(14px,4.5vw)}
+body.lobbyMode .card{width:min(470px,92vw);margin:0;background:linear-gradient(160deg,#10314ce6,#06121fee)}
+body.lobbyMode .statStrip{display:none}
+body.lobbyMode .card h1{font-size:clamp(38px,6vw,56px)}
+body.lobbyMode #lobbyPlate{display:flex;flex-direction:column;align-items:center;gap:3px;position:absolute;right:max(18px,9vw);bottom:5vh;z-index:1;pointer-events:none;text-align:center;text-shadow:0 2px 12px #000}
+#lobbyPlate small{font-size:10px;letter-spacing:.3em;color:#8defff;font-weight:900}
+#lobbyPlate b{font-size:clamp(20px,3vw,30px);letter-spacing:.08em;color:#fff;font-style:italic}
+#lobbyPlate span{font-size:13px;letter-spacing:.18em;color:#ffcf7a;font-weight:900;text-transform:uppercase}
+#lobbyPlate em{font-size:10px;letter-spacing:.22em;color:#7f9db0;font-style:normal;margin-top:4px}
+@media(max-width:650px) and (orientation:portrait){
+ body.lobbyMode #overlay{place-items:end center;padding:0 0 env(safe-area-inset-bottom);background:linear-gradient(0deg,#030a14ee 0%,#030a14c4 48%,#030a1400 72%)}
+ body.lobbyMode .card{max-height:56dvh;width:min(94vw,470px);margin-bottom:8px}
+ body.lobbyMode #lobbyPlate{display:none}
+}

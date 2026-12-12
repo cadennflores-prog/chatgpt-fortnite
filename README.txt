@@ -156,3 +156,10 @@ MULTIPLAYER BOT-FILL VOTE
 - Bots fill the match up to BOT_FILL_TO players (default = MAX_PLAYERS, 16). The vote tally updates live and the countdown adjusts when votes change.
 - Bots are simulated by server.js (wander, chase, strafe, shoot, flee the storm). Bots do not collide with trees/huts, because the server has no scenery data.
 - The match ends when all real players are eliminated, or when one fighter remains. Redeploy server.js AND game.js/index.html/style.css together.
+
+
+3D LOBBY UPDATE
+- The title / matchmaking / game-over screen is now a lobby: your fighter, wearing the equipped skin, stands on a lit stage next to the menu.
+- Equip or buy a skin in the SKIN SHOP and the lobby fighter changes immediately. Drag on the stage area to rotate the fighter.
+- A name plate shows your multiplayer name (from the name field) and the equipped skin. In portrait phone layouts the fighter appears above the menu.
+- The island scene is not rendered while you are in the lobby, which saves GPU time. During a match nothing changes.

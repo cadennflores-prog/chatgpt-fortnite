@@ -977,6 +977,47 @@ function updateDayNight(dt){
  if(worldTimeValue&&worldLabelTimer>=.35){worldTimeValue.textContent=daylight>.22?'DAY':'NIGHT';worldTimeValue.dataset.period=daylight>.22?'day':'night';worldLabelTimer=0;}
 }
 let fpsFrameCount=0,fpsLastSample=performance.now();
+// ---------- 3D LOBBY: your fighter (with the equipped skin) on a stage behind the menu ----------
+const lobbyScene=new THREE.Scene(),lobbyCam=new THREE.PerspectiveCamera(32,innerWidth/innerHeight,.1,80);
+{const c=document.createElement('canvas');c.width=4;c.height=256;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,256);g.addColorStop(0,'#0a2a42');g.addColorStop(.55,'#0b3b57');g.addColorStop(1,'#04101c');x.fillStyle=g;x.fillRect(0,0,4,256);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;lobbyScene.background=t}
+lobbyScene.add(new THREE.HemisphereLight(0xbfe9ff,0x0a1624,1.25));
+const lobbyKeyLight=new THREE.DirectionalLight(0xffffff,2.3);lobbyKeyLight.position.set(3.5,5,5);lobbyScene.add(lobbyKeyLight);
+const lobbyRimLight=new THREE.PointLight(0x54e6ff,70,16);lobbyRimLight.position.set(-3,2.8,-2.5);lobbyScene.add(lobbyRimLight);
+{const stage=new THREE.Mesh(new THREE.CylinderGeometry(2.3,2.5,.28,48),new THREE.MeshStandardMaterial({color:0x10243a,roughness:.55,metalness:.4}));stage.position.y=-.14;lobbyScene.add(stage);
+ const floor=new THREE.Mesh(new THREE.CircleGeometry(40,48),new THREE.MeshStandardMaterial({color:0x06121f,roughness:.9}));floor.rotation.x=-Math.PI/2;floor.position.y=-.3;lobbyScene.add(floor);
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(2.3,.045,12,72),new THREE.MeshBasicMaterial({color:0x54e6ff}));ring.rotation.x=Math.PI/2;ring.position.y=.01;lobbyScene.add(ring)}
+const lobbyRing2=new THREE.Mesh(new THREE.TorusGeometry(3.3,.03,8,72),new THREE.MeshBasicMaterial({color:0x54e6ff,transparent:true,opacity:.35}));lobbyRing2.rotation.x=Math.PI/2;lobbyRing2.position.y=.01;lobbyScene.add(lobbyRing2);
+const LOBBY_PARTS=90,lobbyPartPos=new Float32Array(LOBBY_PARTS*3),lobbyPartSpeed=new Float32Array(LOBBY_PARTS);
+for(let i=0;i<LOBBY_PARTS;i++){const a=Math.random()*Math.PI*2,r=1+Math.random()*4.5;lobbyPartPos[i*3]=Math.sin(a)*r;lobbyPartPos[i*3+1]=Math.random()*5;lobbyPartPos[i*3+2]=Math.cos(a)*r;lobbyPartSpeed[i]=.15+Math.random()*.35}
+const lobbyPartGeo=new THREE.BufferGeometry();lobbyPartGeo.setAttribute('position',new THREE.BufferAttribute(lobbyPartPos,3));
+lobbyScene.add(new THREE.Points(lobbyPartGeo,new THREE.PointsMaterial({color:0x8defff,size:.06,transparent:true,opacity:.8,depthWrite:false})));
+const lobbyNameEl=document.querySelector('#lobbyName'),lobbySkinNameEl=document.querySelector('#lobbySkinName');
+let lobbyChar=null,lobbySkin=-1,lobbyOn=false,lobbyTime=0,lobbyDrag=0,lobbyDragging=false,lobbyLastX=0,lobbyLayoutKey='';
+function lobbyPlateUpdate(){lobbyNameEl.textContent=(mpName.value||'').trim()||'YOU';lobbySkinNameEl.textContent=SKINS[shop.equipped].name}
+function lobbyRefresh(){if(lobbyChar)lobbyScene.remove(lobbyChar);lobbyChar=makeCharacter(false,shop.equipped);lobbyScene.add(lobbyChar);lobbySkin=shop.equipped;lobbyPlateUpdate()}
+function lobbyLayout(){ // landscape: fighter on the right of the menu; portrait: fighter above the menu
+ const W=innerWidth,H=innerHeight,portrait=H>W;
+ lobbyCam.aspect=W/H;lobbyCam.fov=portrait?40:32;lobbyCam.position.set(0,1.75,portrait?10.2:8.4);lobbyCam.lookAt(0,1.55,0);
+ lobbyCam.clearViewOffset();if(portrait)lobbyCam.setViewOffset(W,H,0,H*.26,W,H);else lobbyCam.setViewOffset(W,H,-W*.2,0,W,H);
+ lobbyCam.updateProjectionMatrix();lobbyLayoutKey=W+'x'+H}
+mpName.addEventListener('input',lobbyPlateUpdate);
+overlay.addEventListener('pointerdown',e=>{if(e.target!==overlay||!lobbyOn)return;lobbyDragging=true;lobbyLastX=e.clientX;try{overlay.setPointerCapture(e.pointerId)}catch(_){}});
+overlay.addEventListener('pointermove',e=>{if(!lobbyDragging)return;lobbyDrag+=(e.clientX-lobbyLastX)*.012;lobbyLastX=e.clientX});
+const lobbyDragEnd=()=>{lobbyDragging=false};overlay.addEventListener('pointerup',lobbyDragEnd);overlay.addEventListener('pointercancel',lobbyDragEnd);
+function lobbyRender(dt){
+ if(!lobbyOn){lobbyOn=true;document.body.classList.add('lobbyMode')}
+ if(lobbyLayoutKey!==innerWidth+'x'+innerHeight)lobbyLayout();
+ if(lobbySkin!==shop.equipped||!lobbyChar)lobbyRefresh();
+ lobbyTime+=dt;if(!lobbyDragging)lobbyDrag*=Math.exp(-dt*.6);
+ lobbyChar.rotation.y=Math.PI-.4+lobbyDrag+Math.sin(lobbyTime*.45)*.22;
+ animateCharacter(lobbyChar,dt,0,0,0,0,0,0);
+ lobbyRing2.material.opacity=.25+Math.sin(lobbyTime*2)*.12;
+ for(let i=0;i<LOBBY_PARTS;i++){let y=lobbyPartPos[i*3+1]+lobbyPartSpeed[i]*dt;if(y>5)y=0;lobbyPartPos[i*3+1]=y}
+ lobbyPartGeo.attributes.position.needsUpdate=true;
+ renderer.render(lobbyScene,lobbyCam);
+}
+function lobbyLeave(){if(lobbyOn){lobbyOn=false;document.body.classList.remove('lobbyMode')}}
+
 function animate(){
  requestAnimationFrame(animate);
  const dt=Math.min(clock.getDelta(),.04);
@@ -988,7 +1029,7 @@ function animate(){
   if(damageFlash>0){damageFlash-=dt;if(damageFlash<=0)document.querySelector('#damageflash').style.opacity='0'}
   if(!MP.active){if(player.health<=0)endMatch(false);else if(bots.every(b=>!b.alive))endMatch(true);}
  }
- renderer.render(scene,camera);
+ if(started){lobbyLeave();renderer.render(scene,camera)}else lobbyRender(dt);
  fpsFrameCount++;
  const fpsNow=performance.now(),fpsElapsed=fpsNow-fpsLastSample;
  if(fpsElapsed>=1000){
