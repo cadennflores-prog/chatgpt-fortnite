@@ -16,6 +16,24 @@ const sun=new THREE.DirectionalLight(0xfff1d5,2.1);sun.position.set(-45,75,30);s
 
 const mat=(color,roughness=.85,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
 const groundMat=mat(0x57945c),trunkMat=mat(0x70472d),leafMat=mat(0x23784a),leaf2Mat=mat(0x348d55),rockMat=mat(0x7d8b8b),rockLight=mat(0xa6b6ae),darkMat=mat(0x203246),skinMat=mat(0xf0bd91),blueMat=mat(0x31b9dd,.55),redMat=mat(0xd95555,.65),gunMat=mat(0x293747,.4,.35),goldMat=mat(0xffd451,.42,.1);
+// Procedural weapon finish: dark parkerized metal, fine wear, seams and stamped markings.
+function createGunTexture(){
+ const c=document.createElement('canvas');c.width=512;c.height=512;const x=c.getContext('2d');
+ x.fillStyle='#59636b';x.fillRect(0,0,512,512);
+ for(let i=0;i<26;i++){const y=i*20;x.fillStyle=i%2?'rgba(13,20,27,.20)':'rgba(184,195,201,.055)';x.fillRect(0,y,512,2)}
+ for(let i=0;i<1150;i++){const px=Math.random()*512,py=Math.random()*512,a=.025+Math.random()*.12;x.fillStyle=Math.random()>.5?`rgba(225,234,239,${a})`:`rgba(5,10,14,${a})`;x.fillRect(px,py,Math.random()*3+.4,Math.random()*1.4+.3)}
+ x.strokeStyle='rgba(8,14,19,.5)';x.lineWidth=3;for(let y=42;y<500;y+=86){x.beginPath();x.moveTo(0,y);x.lineTo(512,y);x.stroke()}
+ x.fillStyle='rgba(10,17,22,.55)';x.fillRect(35,55,155,64);x.fillRect(325,354,140,78);
+ x.fillStyle='rgba(218,226,229,.82)';x.font='bold 19px monospace';x.fillText('DZ-08',48,83);x.font='11px monospace';x.fillText('ROYAL ARMORY',48,101);
+ x.fillStyle='rgba(229,172,63,.92)';x.fillRect(348,375,86,5);x.font='bold 10px monospace';x.fillText('CAUTION',348,397);
+ for(let i=0;i<22;i++){const px=Math.random()*512,py=Math.random()*512;x.strokeStyle='rgba(220,230,235,.18)';x.lineWidth=.7;x.beginPath();x.moveTo(px,py);x.lineTo(px+rand(2,13),py+rand(-1,1));x.stroke()}
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=THREE.RepeatWrapping;t.wrapT=THREE.RepeatWrapping;t.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),4);return t;
+}
+const gunTexture=createGunTexture();
+const weaponSurface=new THREE.MeshStandardMaterial({map:gunTexture,color:0xffffff,roughness:.43,metalness:.62,vertexColors:true});
+const weaponPlainSurface=weaponSurface.clone();weaponPlainSurface.vertexColors=false;
+const weaponMetal= new THREE.MeshStandardMaterial({color:0x69747d,roughness:.34,metalness:.82});
+
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(220,220),groundMat);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
 // Subtle ground grid and distant terrain landmarks.
 const grid=new THREE.GridHelper(220,44,0xffffff,0xffffff);grid.position.y=.025;grid.material.transparent=true;grid.material.opacity=.09;scene.add(grid);
@@ -108,6 +126,43 @@ function mergeCharacterParts(parts){
  let offset=0;for(const geo of converted){const count=geo.attributes.position.count,n=count*3;positions.set(geo.attributes.position.array,offset*3);normals.set(geo.attributes.normal.array,offset*3);colors.set(geo.attributes.color.array,offset*3);offset+=count;}
  const merged=new THREE.BufferGeometry();merged.setAttribute('position',new THREE.BufferAttribute(positions,3));merged.setAttribute('normal',new THREE.BufferAttribute(normals,3));merged.setAttribute('color',new THREE.BufferAttribute(colors,3));merged.computeBoundingSphere();return merged;
 }
+function mergeWeaponParts(parts){
+ const chunks=[];let total=0;
+ for(const part of parts){
+  const geo=part.geo.clone().toNonIndexed();
+  const matrix=new THREE.Matrix4().compose(new THREE.Vector3(...part.pos),new THREE.Quaternion().setFromEuler(new THREE.Euler(...(part.rot||[0,0,0]))),new THREE.Vector3(...(part.scale||[1,1,1])));
+  geo.applyMatrix4(matrix);const count=geo.attributes.position.count;total+=count;chunks.push({geo,count,color:new THREE.Color(part.color??0xffffff)});
+ }
+ const position=new Float32Array(total*3),normal=new Float32Array(total*3),uv=new Float32Array(total*2),color=new Float32Array(total*3);let offset=0;
+ for(const part of chunks){const {geo,count}=part,n=count*3;position.set(geo.attributes.position.array,offset*3);normal.set(geo.attributes.normal.array,offset*3);uv.set(geo.attributes.uv.array,offset*2);for(let i=0;i<count;i++){const j=(offset+i)*3;color[j]=part.color.r;color[j+1]=part.color.g;color[j+2]=part.color.b;}offset+=count;}
+ const merged=new THREE.BufferGeometry();merged.setAttribute('position',new THREE.BufferAttribute(position,3));merged.setAttribute('normal',new THREE.BufferAttribute(normal,3));merged.setAttribute('uv',new THREE.BufferAttribute(uv,2));merged.setAttribute('color',new THREE.BufferAttribute(color,3));merged.computeBoundingSphere();return merged;
+}
+function createRifle(accentColor){
+ const dark=0x9da5aa,mid=0xb5bdc1,black=0x747e85;
+ const parts=[
+  {geo:new THREE.BoxGeometry(.24,.22,.62),pos:[0,0,-.08],color:mid},             // receiver
+  {geo:new THREE.BoxGeometry(.225,.19,.45),pos:[0,.005,-.52],color:dark},      // handguard
+  {geo:new THREE.BoxGeometry(.19,.17,.31),pos:[0,.015,.37],color:dark},        // stock
+  {geo:new THREE.BoxGeometry(.205,.2,.055),pos:[0,.015,.55],color:black},     // butt pad
+  {geo:new THREE.CylinderGeometry(.045,.052,.43,9),pos:[0,.035,-.96],rot:[Math.PI/2,0,0],color:mid},
+  {geo:new THREE.CylinderGeometry(.072,.065,.11,9),pos:[0,.035,-1.22],rot:[Math.PI/2,0,0],color:black},
+  {geo:new THREE.BoxGeometry(.095,.045,.62),pos:[0,.145,-.39],color:black},   // top rail
+  {geo:new THREE.BoxGeometry(.14,.055,.2),pos:[0,.19,-.2],color:dark},
+  {geo:new THREE.BoxGeometry(.13,.15,.19),pos:[0,.285,-.2],color:mid},        // optic body
+  {geo:new THREE.BoxGeometry(.12,.04,.12),pos:[0,.375,-.2],color:accentColor},
+  {geo:new THREE.BoxGeometry(.13,.24,.16),pos:[0,-.21,.18],rot:[.22,0,0],color:black}, // pistol grip
+  {geo:new THREE.BoxGeometry(.055,.09,.32),pos:[.139,.015,-.49],color:dark},
+  {geo:new THREE.BoxGeometry(.055,.09,.32),pos:[-.139,.015,-.49],color:dark},
+  {geo:new THREE.BoxGeometry(.11,.13,.14),pos:[0,-.13,-.53],color:black},    // foregrip
+  {geo:new THREE.BoxGeometry(.13,.035,.34),pos:[0,.115,-.52],color:mid}       // upper handguard rib
+ ];
+ const rifle=new THREE.Group();const body=new THREE.Mesh(mergeWeaponParts(parts),weaponSurface);body.castShadow=false;body.receiveShadow=false;rifle.add(body);
+ // Detachable magazine and bolt are animated independently during reload and firing.
+ const magazine=new THREE.Mesh(new THREE.BoxGeometry(.155,.32,.19),weaponPlainSurface);magazine.position.set(0,-.235,-.025);magazine.rotation.x=.12;rifle.add(magazine);
+ const bolt=new THREE.Mesh(new THREE.BoxGeometry(.105,.045,.2),weaponMetal);bolt.position.set(0,.125,-.04);rifle.add(bolt);
+ const muzzleFlash=new THREE.Mesh(new THREE.ConeGeometry(.135,.34,7),new THREE.MeshBasicMaterial({color:0xffd77b,transparent:true,opacity:0,depthWrite:false}));muzzleFlash.rotation.x=-Math.PI/2;muzzleFlash.position.set(0,.035,-1.31);rifle.add(muzzleFlash);
+ rifle.userData={magazine,bolt,muzzleFlash};return rifle;
+}
 function makeCharacter(isBot=false,skinIndex=0){
  const p=SKINS[skinIndex%SKINS.length],g=new THREE.Group();
  const standard=(color,roughness=.72,metalness=.04)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
@@ -144,15 +199,12 @@ function makeCharacter(isBot=false,skinIndex=0){
   addMesh(leg,characterGeo.knee,accent,[0,-.33,-.176]);
   addMesh(leg,characterGeo.boot,bootMat,[0,-.68,-.12]);
  }
- // The rifle is attached to the right hand so it follows the arm while aiming/reloading.
- const weapon=new THREE.Group();weapon.position.set(.12,-.56,-.47);arms[1].add(weapon);
- addMesh(weapon,characterGeo.gun,gunMatLocal,[0,0,-.12]);
- addMesh(weapon,characterGeo.gunGrip,gunMatLocal,[0,-.17,.17]);
- addMesh(weapon,characterGeo.gunSight,accent,[0,.13,-.08]);
- const muzzleFlash=new THREE.Mesh(new THREE.SphereGeometry(.13,6,5),new THREE.MeshBasicMaterial({color:0xffe28a,transparent:true,opacity:0}));muzzleFlash.position.set(0,0,-.67);weapon.add(muzzleFlash);
+ // Textured rifle sits across the chest. Both articulated arms are posed around it for a two-handed hold.
+ const weapon=createRifle(p.accent);weapon.position.set(.055,1.19,-.46);torso.add(weapon);
+ const muzzleFlash=weapon.userData.muzzleFlash;
  const shadow=new THREE.Mesh(characterGeo.shadow,new THREE.MeshBasicMaterial({color:0x10231b,transparent:true,opacity:.22}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.035;g.add(shadow);
  g.userData.skinName=p.name;g.userData.skinIndex=skinIndex;
- g.userData.rig={torso,arms,legs,weapon,muzzleFlash,shadow,phase:Math.random()*Math.PI*2,moveBlend:0,fireKick:0,reloadBlend:0,hitReact:0};
+ g.userData.rig={torso,arms,legs,weapon,magazine:weapon.userData.magazine,bolt:weapon.userData.bolt,muzzleFlash,shadow,phase:Math.random()*Math.PI*2,moveBlend:0,fireKick:0,reloadBlend:0,hitReact:0};
  scene.add(g);return g;
 }
 const player={group:makeCharacter(false),pos:new THREE.Vector3(0,0,0),health:100,shield:50,ammo:30,maxAmmo:30,reload:0,cooldown:0,invuln:0,kills:0,moveAmount:0,aiming:false,fireAnim:0,hitReact:0};
@@ -273,15 +325,19 @@ function animateCharacter(group,dt,moveAmount,runFactor=0,fireKick=0,reloadBlend
  rig.legs[1].rotation.x=-stride*(.78+run*.18)+(1-lift)*.12*blend;
  rig.legs[0].rotation.z=THREE.MathUtils.damp(rig.legs[0].rotation.z,-.025*blend,9,dt);
  rig.legs[1].rotation.z=THREE.MathUtils.damp(rig.legs[1].rotation.z,.025*blend,9,dt);
- // Support arm swings naturally; weapon arm stays shouldered and reacts to firing/reload.
- rig.arms[0].rotation.x=THREE.MathUtils.damp(rig.arms[0].rotation.x,-.2*blend+Math.max(0,-stride)*(.2+run*.08)-rig.reloadBlend*.35,10,dt);
- rig.arms[1].rotation.x=THREE.MathUtils.damp(rig.arms[1].rotation.x,-.5-.1*blend-.08*run-rig.fireKick*.72+rig.reloadBlend*.42+rig.hitReact*.18,11,dt);
- rig.arms[0].rotation.z=THREE.MathUtils.damp(rig.arms[0].rotation.z,.08+stride*.07,9,dt);
- rig.arms[1].rotation.z=THREE.MathUtils.damp(rig.arms[1].rotation.z,-.12-rig.reloadBlend*.22-rig.hitReact*.16,10,dt);
- // Reload lowers and tilts the rifle; tiny idle sway keeps the weapon from looking frozen.
- rig.weapon.position.y=-.56+Math.sin(rig.reloadBlend*Math.PI)*.22;
- rig.weapon.rotation.x=-rig.fireKick*.34+rig.reloadBlend*.18+Math.sin(phase*.5)*.012;
- rig.weapon.rotation.z=rig.reloadBlend*.38;
+ // Both hands stay planted on the rifle: the right hand works the trigger and the left supports the handguard.
+ // Small synchronized arm motion keeps the grip attached during the run cycle.
+ rig.arms[0].rotation.x=THREE.MathUtils.damp(rig.arms[0].rotation.x,-.62-.045*blend-.035*run+rig.reloadBlend*.12+rig.hitReact*.14,11,dt);
+ rig.arms[1].rotation.x=THREE.MathUtils.damp(rig.arms[1].rotation.x,-.58-.04*blend-.035*run-rig.fireKick*.12+rig.reloadBlend*.2+rig.hitReact*.17,11,dt);
+ rig.arms[0].rotation.z=THREE.MathUtils.damp(rig.arms[0].rotation.z,.82+stride*.025-rig.reloadBlend*.18,11,dt);
+ rig.arms[1].rotation.z=THREE.MathUtils.damp(rig.arms[1].rotation.z,-.70-stride*.02+rig.reloadBlend*.16-rig.hitReact*.12,11,dt);
+ // Rifle recoil, subtle idle sway, charging-handle movement and a magazine-change animation.
+ rig.weapon.position.y=1.19+Math.sin(phase*.5)*.009*(1-blend)+Math.sin(rig.reloadBlend*Math.PI)*.055;
+ rig.weapon.position.z=-.46+rig.fireKick*.035;
+ rig.weapon.rotation.x=-rig.fireKick*.095+rig.reloadBlend*.19+Math.sin(phase*.5)*.009;
+ rig.weapon.rotation.z=rig.reloadBlend*.12+Math.sin(phase*.7)*.008*(1-blend);
+ rig.bolt.position.z=-.04+rig.fireKick*.1;
+ rig.magazine.position.y=-.235-Math.sin(rig.reloadBlend*Math.PI)*.2;
  rig.muzzleFlash.visible=rig.fireKick>.08;
  rig.muzzleFlash.material.opacity=rig.muzzleFlash.visible?Math.min(1,rig.fireKick*1.7):0;
  const flashScale=.55+rig.fireKick*.9;rig.muzzleFlash.scale.setScalar(flashScale);

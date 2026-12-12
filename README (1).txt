@@ -28,3 +28,9 @@ Controls:
 - PC: WASD move, mouse look, left click fire, Shift sprint, R reload. Jumping has been removed.
 - Mobile: left joystick move, drag right side to look, FIRE, RUN, and RELOAD touch buttons.
 
+
+Weapon update:
+- Every fighter now carries a detailed, procedurally textured rifle with a receiver, barrel, muzzle, stock, handguard, optic, rails and magazine.
+- Both arms hold the weapon in a two-handed ready stance.
+- Rifle recoil, muzzle flash, moving bolt and magazine-change motion play while firing/reloading.
+- The same weapon model and animation are used by player and bots.
