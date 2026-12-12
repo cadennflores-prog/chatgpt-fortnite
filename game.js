@@ -299,10 +299,14 @@ function createRifle(accentColor){
  const muzzleFlash=new THREE.Mesh(new THREE.ConeGeometry(.135,.34,7),new THREE.MeshBasicMaterial({color:0xffd77b,transparent:true,opacity:0,depthWrite:false}));muzzleFlash.rotation.x=-Math.PI/2;muzzleFlash.position.set(0,.035,-1.31);rifle.add(muzzleFlash);
  rifle.userData={magazine,bolt,muzzleFlash};return rifle;
 }
+const skinMaterialCache=new Map(),lodGeometryCache=new Map();
+const lodMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.72,metalness:.04});
 function makeCharacter(isBot=false,skinIndex=0){
  const p=SKINS[skinIndex%SKINS.length],g=new THREE.Group();
  const standard=(color,roughness=.72,metalness=.04)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
- const suit=standard(p.suit),pants=standard(p.pants),armor=standard(p.armor),accent=standard(p.accent),gear=standard(p.gear),helmet=standard(p.helmet),skin=standard(p.skin),dark=standard(0x202b36),bootMat=standard(0x17212b),gunMatLocal=standard(0x293747,.4,.35),visor=standard(0x102b3b,.35,.25);
+ const skinKey=skinIndex%SKINS.length;let M=skinMaterialCache.get(skinKey);
+ if(!M){M={suit:standard(p.suit),pants:standard(p.pants),armor:standard(p.armor),accent:standard(p.accent),gear:standard(p.gear),helmet:standard(p.helmet),skin:standard(p.skin),dark:standard(0x202b36),bootMat:standard(0x17212b),gunMatLocal:standard(0x293747,.4,.35),visor:standard(0x102b3b,.35,.25)};skinMaterialCache.set(skinKey,M)}
+ const {suit,pants,armor,accent,gear,helmet,skin,dark,bootMat,gunMatLocal,visor}=M;
  const addMesh=(parent,geo,material,pos=[0,0,0],rot=[0,0,0])=>{
   const mesh=new THREE.Mesh(geo,material);mesh.position.set(...pos);mesh.rotation.set(...rot);mesh.castShadow=false;mesh.receiveShadow=true;parent.add(mesh);return mesh;
  };
@@ -344,19 +348,23 @@ function makeCharacter(isBot=false,skinIndex=0){
  let lowLodGroup=null;
  if(isBot){
   lowLodGroup=new THREE.Group();lowLodGroup.visible=false;g.add(lowLodGroup);
-  addMesh(lowLodGroup,characterGeo.body,suit,[0,1.3,0]);
-  addMesh(lowLodGroup,characterGeo.chest,armor,[0,1.43,-.35]);
-  addMesh(lowLodGroup,characterGeo.head,skin,[0,2.27,-.015]);
-  addMesh(lowLodGroup,characterGeo.helmet,helmet,[0,2.47,.005]);
-  const lodArms=new THREE.InstancedMesh(characterGeo.arm,suit,2),lodLegs=new THREE.InstancedMesh(characterGeo.leg,pants,2);
-  const lodTransform=new THREE.Object3D();
-  for(let i=0;i<2;i++){
-   const side=i===0?-1:1;
-   lodTransform.position.set(side*.48,1.48,-.25);lodTransform.rotation.set(-.82,0,side*-.18);lodTransform.scale.setScalar(1);lodTransform.updateMatrix();lodArms.setMatrixAt(i,lodTransform.matrix);
-   lodTransform.position.set(side*.235,.53,.015);lodTransform.rotation.set(0,0,0);lodTransform.scale.setScalar(1);lodTransform.updateMatrix();lodLegs.setMatrixAt(i,lodTransform.matrix);
+  // Distant bots are ONE merged vertex-coloured mesh (shared per skin) instead of 7 separate draws.
+  let lodGeo=lodGeometryCache.get(skinKey);
+  if(!lodGeo){
+   const lp=[
+    {geo:characterGeo.body,pos:[0,1.3,0],rot:[0,0,0],color:p.suit},
+    {geo:characterGeo.chest,pos:[0,1.43,-.35],rot:[0,0,0],color:p.armor},
+    {geo:characterGeo.head,pos:[0,2.27,-.015],rot:[0,0,0],color:p.skin},
+    {geo:characterGeo.helmet,pos:[0,2.47,.005],rot:[0,0,0],color:p.helmet},
+    {geo:characterGeo.lodGun,pos:[.055,1.19,-.47],rot:[0,0,0],color:0x59636b}
+   ];
+   for(const side of [-1,1]){
+    lp.push({geo:characterGeo.arm,pos:[side*.48,1.48,-.25],rot:[-.82,0,side*-.18],color:p.suit});
+    lp.push({geo:characterGeo.leg,pos:[side*.235,.53,.015],rot:[0,0,0],color:p.pants});
+   }
+   lodGeo=mergeCharacterParts(lp);lodGeometryCache.set(skinKey,lodGeo);
   }
-  lodArms.instanceMatrix.needsUpdate=true;lodLegs.instanceMatrix.needsUpdate=true;lowLodGroup.add(lodArms,lodLegs);
-  const lodGun=new THREE.Mesh(characterGeo.lodGun,weaponPlainSurface);lodGun.position.set(.055,1.19,-.47);lowLodGroup.add(lodGun);
+  const lodMesh=new THREE.Mesh(lodGeo,lodMaterial);lodMesh.castShadow=false;lodMesh.receiveShadow=true;lowLodGroup.add(lodMesh);
  }
  g.userData.skinName=p.name;g.userData.skinIndex=skinIndex;
  g.userData.lodParts=lowLodGroup?{torso,legs,group:lowLodGroup}:null;g.userData.lowLod=false;
@@ -509,7 +517,7 @@ function applyChunkDistance(save=true){
  if(save){try{localStorage.setItem('dropzoneChunkDistance',String(chunkDistance))}catch(e){}}
 }
 chunkSlider.addEventListener('input',()=>applyChunkDistance(true));
-function applyPerformanceMode(){MAX_RENDER_PIXELS=performanceMode?(coarsePointer?1650000:2650000):(coarsePointer?2100000:3500000);adaptiveQualityScale=1;lowFpsSamples=0;highFpsSamples=0;applyRenderResolution(true);const shadowSize=(coarsePointer||performanceMode)?512:1024;if(sun.shadow.mapSize.x!==shadowSize){sun.shadow.mapSize.set(shadowSize,shadowSize);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}sun.shadow.needsUpdate=true;}performanceToggle.classList.toggle('is-on',performanceMode);performanceToggle.setAttribute('aria-pressed',String(performanceMode));performanceState.textContent=performanceMode?'ON':'OFF';performanceDescription.textContent=performanceMode?'Performance Boost is ON: lower render pixel budget and earlier distant-bot detail reduction for smoother play.':'Performance Boost is OFF: higher render resolution and more nearby bot detail.';try{localStorage.setItem('dropzonePerformanceMode',String(performanceMode))}catch(e){}}
+function applyPerformanceMode(){MAX_RENDER_PIXELS=performanceMode?(coarsePointer?1650000:2650000):(coarsePointer?2100000:3500000);adaptiveQualityScale=1;lowFpsSamples=0;highFpsSamples=0;applyRenderResolution(true);const shadowExtent=(coarsePointer||performanceMode)?56:88;const sc=sun.shadow.camera;sc.left=-shadowExtent;sc.right=shadowExtent;sc.top=shadowExtent;sc.bottom=-shadowExtent;sc.updateProjectionMatrix();sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;const shadowSize=(coarsePointer||performanceMode)?512:1024;if(sun.shadow.mapSize.x!==shadowSize){sun.shadow.mapSize.set(shadowSize,shadowSize);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}sun.shadow.needsUpdate=true;}performanceToggle.classList.toggle('is-on',performanceMode);performanceToggle.setAttribute('aria-pressed',String(performanceMode));performanceState.textContent=performanceMode?'ON':'OFF';performanceDescription.textContent=performanceMode?'Performance Boost is ON: lower render pixel budget and earlier distant-bot detail reduction for smoother play.':'Performance Boost is OFF: higher render resolution and more nearby bot detail.';try{localStorage.setItem('dropzonePerformanceMode',String(performanceMode))}catch(e){}}
 performanceToggle.addEventListener('click',()=>{performanceMode=!performanceMode;applyPerformanceMode()});
 mobileFullscreenButton.addEventListener('click',toggleMobileFullscreen);
 document.addEventListener('fullscreenchange',updateMobileFullscreenControl);
@@ -688,7 +696,7 @@ function updateBots(dt){
   const botRig=b.group.userData.rig;botRig.phase+=dt*(motion.lengthSq()>0?10.2:1.4);const botRun=target&&distance>22*MAP_SCALE?0.45:0;
   // Keep combat and movement active for every bot, but skip off-screen rig animation.
   if(b.group.visible){
-   if(!b.group.userData.lowLod)animateCharacter(b.group,dt,motion.lengthSq()>0?1:0,botRun,b.fireAnim||0,0,b.strafe*.42,b.hitReact||0);
+   if(!b.group.userData.lowLod){b.animAcc=(b.animAcc||0)+dt;b.animTick=(b.animTick||0)+1;if(playerDistanceSq<22*22||(b.animTick&1)===0){animateCharacter(b.group,b.animAcc,motion.lengthSq()>0?1:0,botRun,b.fireAnim||0,0,b.strafe*.42,b.hitReact||0);b.animAcc=0}}
    else b.group.userData.lodParts.group.position.y=motion.lengthSq()>0?Math.abs(Math.sin(botRig.phase))*0.035:0;
   }
   b.fireAnim=Math.max(0,(b.fireAnim||0)-dt*6);b.hitReact=Math.max(0,(b.hitReact||0)-dt*4);
@@ -744,19 +752,14 @@ function updateDayNight(dt){
  const sunHeight=Math.sin(angle);
  sun.target.position.set(player.pos.x,0,player.pos.z);
  sun.position.set(player.pos.x-Math.cos(angle)*122,player.pos.y+Math.max(18,sunHeight*112),player.pos.z+42);
- sun.shadow.camera.updateProjectionMatrix();
+ // Shadows stay "enabled" all the time so no shaders recompile at dusk/dawn. At night the
+ // sun's intensity is 0 and the shadow map simply stops refreshing, so the shadow pass costs nothing.
  const wantShadows=daylight>.28;
- if(wantShadows!==shadowsActive){
-  shadowsActive=wantShadows;
-  renderer.shadowMap.enabled=wantShadows;
-  sun.castShadow=wantShadows;
-  if(wantShadows){renderer.shadowMap.needsUpdate=true;sun.shadow.needsUpdate=true;}
-  else{renderer.shadowMap.needsUpdate=false;sun.shadow.needsUpdate=false;}
- }
+ if(wantShadows!==shadowsActive){shadowsActive=wantShadows;if(wantShadows)shadowRefreshTimer=99;}
  // Shadow maps update about 7 times per second in daylight. This keeps moving
  // player shadows reasonably current without paying for a full shadow pass per frame.
  shadowRefreshTimer+=dt;
- if(wantShadows&&shadowRefreshTimer>=.14){renderer.shadowMap.needsUpdate=true;sun.shadow.needsUpdate=true;shadowRefreshTimer=0;}
+ if(wantShadows&&shadowRefreshTimer>=(performanceMode?.22:.14)){renderer.shadowMap.needsUpdate=true;sun.shadow.needsUpdate=true;shadowRefreshTimer=0;}
  worldLabelTimer+=dt;
  if(worldTimeValue&&worldLabelTimer>=.35){worldTimeValue.textContent=daylight>.22?'DAY':'NIGHT';worldTimeValue.dataset.period=daylight>.22?'day':'night';worldLabelTimer=0;}
 }
