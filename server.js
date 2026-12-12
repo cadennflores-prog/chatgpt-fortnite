@@ -1,0 +1,380 @@
+'use strict';
+/*
+ * Dropzone Royale 3D - online matchmaking server.
+ *
+ * Zero dependencies: just run   node server.js   (Node 18+), then open http://localhost:8080
+ * The same process serves the game files AND the WebSocket endpoint (/ws), so hosting it
+ * anywhere that runs Node (Render, Railway, Fly.io, a VPS...) is a single service.
+ *
+ * Trust model (read before hosting publicly):
+ *  - The SERVER owns health/shield, damage, kills, the storm, pickups and who has won.
+ *  - Clients own their own movement and collision (the server only sanity-checks speed and bounds)
+ *    and report when a bullet hit them; the server verifies that bullet really was fired
+ *    and passed near them. This stops casual cheating but is NOT a full anti-cheat.
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+// ---------- configuration (override with environment variables) ----------
+const PORT = Number(process.env.PORT) || 8080;
+const MIN_PLAYERS = Number(process.env.MIN_PLAYERS) || 2;
+const MAX_PLAYERS = Number(process.env.MAX_PLAYERS) || 16;
+const LOBBY_COUNTDOWN_MS = (Number(process.env.LOBBY_COUNTDOWN) || 20) * 1000;
+const SPAWN_PROTECT_MS = process.env.SPAWN_PROTECT_MS !== undefined ? Number(process.env.SPAWN_PROTECT_MS) : 3000;
+const MAX_CONNECTIONS = Number(process.env.MAX_CONNECTIONS) || 400;
+const MAX_PER_IP = Number(process.env.MAX_PER_IP) || 6;
+const TRUST_PROXY = process.env.TRUST_PROXY === '1'; // set to 1 when behind a reverse proxy / host load balancer
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+
+// ---------- game constants (must match game.js) ----------
+const PLAYABLE_EDGE = 159;          // 106 * MAP_SCALE
+const ZONE_START = 141;             // 94 * MAP_SCALE
+const ZONE_END = 25.5;              // 17 * MAP_SCALE
+const ZONE_DELAY = 12;              // seconds before the storm starts closing
+const ZONE_DURATION = 220;          // seconds to close fully
+const STORM_DAMAGE = 6;             // per second outside the zone
+const PLAYER_DAMAGE = 27;
+const BULLET_SPEED = 57, BULLET_LIFE = 1.45;
+const MAX_SPEED = 17;               // sprint speed in units/second
+const PICKUP_COUNT = 50;
+const TICK_HZ = 15;
+const MAX_MSG = 2048;               // bytes; real messages are far smaller
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const r2 = v => Math.round(v * 100) / 100;
+
+// ---------- static file serving (only the three game files) ----------
+const STATIC = { '/': 'index.html', '/index.html': 'index.html', '/style.css': 'style.css', '/game.js': 'game.js' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+
+const connections = new Map(); // id -> connection
+const lobby = new Set();
+const matches = new Set();
+const ipCounts = new Map();
+let lobbyStartAt = 0, nextId = 1, nextMatchId = 1;
+
+const server = http.createServer((req, res) => {
+  const url = (req.url || '/').split('?')[0];
+  if (url === '/health') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, connected: connections.size, lobby: lobby.size, matches: matches.size }));
+    return;
+  }
+  const file = STATIC[url];
+  if (!file) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('Not found'); return; }
+  fs.readFile(path.join(__dirname, file), (err, data) => {
+    if (err) { res.writeHead(500, { 'content-type': 'text/plain' }); res.end('Missing file: ' + file); return; }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+    res.end(data);
+  });
+});
+
+// ---------- minimal WebSocket (RFC 6455) ----------
+const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+
+function encodeFrame(opcode, payload) {
+  const len = payload.length;
+  let header;
+  if (len < 126) header = Buffer.from([0x80 | opcode, len]);
+  else if (len < 65536) { header = Buffer.alloc(4); header[0] = 0x80 | opcode; header[1] = 126; header.writeUInt16BE(len, 2); }
+  else { header = Buffer.alloc(10); header[0] = 0x80 | opcode; header[1] = 127; header.writeBigUInt64BE(BigInt(len), 2); }
+  return Buffer.concat([header, payload]);
+}
+
+server.on('upgrade', (req, socket) => {
+  const url = (req.url || '').split('?')[0];
+  const key = req.headers['sec-websocket-key'];
+  if (url !== '/ws' || !key || String(req.headers.upgrade).toLowerCase() !== 'websocket') { socket.destroy(); return; }
+  if (ALLOWED_ORIGINS.length && !ALLOWED_ORIGINS.includes(req.headers.origin)) { socket.destroy(); return; }
+  let ip = socket.remoteAddress || 'unknown';
+  if (TRUST_PROXY && req.headers['x-forwarded-for']) ip = String(req.headers['x-forwarded-for']).split(',')[0].trim();
+  if (connections.size >= MAX_CONNECTIONS || (ipCounts.get(ip) || 0) >= MAX_PER_IP) {
+    socket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); socket.destroy(); return;
+  }
+  const accept = crypto.createHash('sha1').update(key + GUID).digest('base64');
+  socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
+  onConnect(socket, ip);
+});
+
+function onConnect(socket, ip) {
+  socket.setNoDelay(true);
+  const c = {
+    id: nextId++, socket, ip, buf: Buffer.alloc(0), frag: null, fragLen: 0, closing: false, gone: false,
+    lastSeen: Date.now(), msgWindow: Date.now(), msgCount: 0,
+    state: 'idle', name: '', match: null, alive: false, hp: 100, sh: 50, kills: 0,
+    x: 0, z: 0, yaw: 0, flags: 0, lastSt: 0, lastShot: 0, lastFix: 0, violations: 0, skin: 1
+  };
+  connections.set(c.id, c);
+  ipCounts.set(ip, (ipCounts.get(ip) || 0) + 1);
+  socket.on('data', chunk => {
+    c.buf = Buffer.concat([c.buf, chunk]);
+    if (c.buf.length > MAX_MSG * 4) { closeConn(c, 1009); return; }
+    parseFrames(c);
+  });
+  socket.on('error', () => {});
+  socket.on('close', () => onDisconnect(c));
+  send(c, { t: 'hello', id: c.id });
+}
+
+function parseFrames(c) {
+  while (c.buf.length >= 2 && !c.closing) {
+    const b0 = c.buf[0], b1 = c.buf[1];
+    const fin = !!(b0 & 0x80), op = b0 & 0x0f, masked = !!(b1 & 0x80);
+    let len = b1 & 0x7f, off = 2;
+    if (!masked) { closeConn(c, 1002); return; } // clients must mask
+    if (len === 126) { if (c.buf.length < 4) return; len = c.buf.readUInt16BE(2); off = 4; }
+    else if (len === 127) {
+      if (c.buf.length < 10) return;
+      const big = c.buf.readBigUInt64BE(2);
+      if (big > BigInt(MAX_MSG)) { closeConn(c, 1009); return; }
+      len = Number(big); off = 10;
+    }
+    if (len > MAX_MSG) { closeConn(c, 1009); return; }
+    if (c.buf.length < off + 4 + len) return;
+    const mask = c.buf.subarray(off, off + 4);
+    const payload = Buffer.from(c.buf.subarray(off + 4, off + 4 + len));
+    for (let i = 0; i < len; i++) payload[i] ^= mask[i & 3];
+    c.buf = c.buf.subarray(off + 4 + len);
+    handleFrame(c, fin, op, payload);
+  }
+}
+
+function handleFrame(c, fin, op, payload) {
+  c.lastSeen = Date.now();
+  if (op === 0x8) { closeConn(c, 1000); return; }
+  if (op === 0x9) { try { c.socket.write(encodeFrame(0xA, payload)); } catch (e) {} return; }
+  if (op === 0xA) return;
+  if (op === 0x1 || op === 0x0) {
+    if (op === 0x1) { c.frag = []; c.fragLen = 0; }
+    if (!c.frag) { closeConn(c, 1002); return; }
+    c.frag.push(payload); c.fragLen += payload.length;
+    if (c.fragLen > MAX_MSG) { closeConn(c, 1009); return; }
+    if (fin) { const text = Buffer.concat(c.frag).toString('utf8'); c.frag = null; onText(c, text); }
+    return;
+  }
+  closeConn(c, 1003); // binary / unknown opcodes are not used
+}
+
+function closeConn(c, code = 1000) {
+  if (c.closing) return;
+  c.closing = true;
+  try { const b = Buffer.alloc(2); b.writeUInt16BE(code, 0); c.socket.write(encodeFrame(0x8, b)); } catch (e) {}
+  try { c.socket.end(); } catch (e) {}
+  setTimeout(() => { try { c.socket.destroy(); } catch (e) {} }, 500).unref();
+}
+
+function sendRaw(c, text) {
+  if (c.closing || c.gone) return;
+  try {
+    if (c.socket.writableLength > 2e6) { closeConn(c, 1013); return; } // client can't keep up
+    c.socket.write(encodeFrame(0x1, Buffer.from(text)));
+  } catch (e) {}
+}
+const send = (c, obj) => sendRaw(c, JSON.stringify(obj));
+
+// ---------- message handling ----------
+function onText(c, text) {
+  const now = Date.now();
+  if (now - c.msgWindow >= 1000) { c.msgWindow = now; c.msgCount = 0; }
+  if (++c.msgCount > 90) { closeConn(c, 1008); return; } // flooding
+  let m;
+  try { m = JSON.parse(text); } catch (e) { return; }
+  if (!m || typeof m.t !== 'string') return;
+  try { dispatch(c, m, now); } catch (e) { console.error('handler error', e); }
+}
+
+function dispatch(c, m, now) {
+  switch (m.t) {
+    case 'queue': {
+      if (c.state !== 'idle') return;
+      let name = String(m.name || '').replace(/[^\w \-.]/g, '').trim().slice(0, 16);
+      if (!name) name = 'Player' + c.id;
+      c.name = name; c.state = 'queued';
+      lobby.add(c);
+      updateLobby();
+      break;
+    }
+    case 'leave':
+      if (c.state === 'queued') { lobby.delete(c); c.state = 'idle'; send(c, { t: 'left' }); updateLobby(); }
+      break;
+    case 'st': onState(c, m, now); break;
+    case 'shoot': onShoot(c, m, now); break;
+    case 'hit': onHit(c, m, now); break;
+    case 'pk': onPickup(c, m); break;
+  }
+}
+
+// ---------- lobby / matchmaking ----------
+function lobbyInfo() {
+  return { t: 'lobby', n: lobby.size, max: MAX_PLAYERS, min: MIN_PLAYERS, in: lobbyStartAt ? Math.max(0, Math.ceil((lobbyStartAt - Date.now()) / 1000)) : -1 };
+}
+function broadcastLobby() { const msg = JSON.stringify(lobbyInfo()); for (const c of lobby) sendRaw(c, msg); }
+function updateLobby() {
+  if (lobby.size >= MAX_PLAYERS) { launchMatch(); return; }
+  if (lobby.size >= MIN_PLAYERS) { if (!lobbyStartAt) lobbyStartAt = Date.now() + LOBBY_COUNTDOWN_MS; }
+  else lobbyStartAt = 0;
+  broadcastLobby();
+}
+
+function launchMatch() {
+  const list = [...lobby].slice(0, MAX_PLAYERS);
+  lobby.clear(); lobbyStartAt = 0;
+  if (!list.length) return;
+  const m = { id: nextMatchId++, players: new Map(), t0: Date.now(), alive: list.length, total: list.length, claimed: new Set(), shots: new Map(), ended: false, lastStorm: Date.now() };
+  const n = list.length, base = Math.random() * Math.PI * 2;
+  list.forEach((c, i) => {
+    const a = base + (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.25, r = 70 + Math.random() * 40;
+    Object.assign(c, { match: m, state: 'playing', alive: true, hp: 100, sh: 50, kills: 0, x: Math.sin(a) * r, z: Math.cos(a) * r, yaw: 0, flags: 0, lastSt: m.t0, lastShot: 0, violations: 0, skin: 1 + (i % 20) });
+    m.players.set(c.id, c);
+  });
+  matches.add(m);
+  const roster = list.map(c => ({ id: c.id, name: c.name, skin: c.skin, x: r2(c.x), z: r2(c.z) }));
+  for (const c of list) send(c, { t: 'start', me: c.id, players: roster });
+  console.log(`[match ${m.id}] started with ${n} players`);
+}
+
+// ---------- in-match logic ----------
+function zoneRadius(m) {
+  const el = (Date.now() - m.t0) / 1000;
+  const p = clamp((el - ZONE_DELAY) / ZONE_DURATION, 0, 1);
+  return ZONE_START - (ZONE_START - ZONE_END) * p;
+}
+
+function broadcast(m, obj, except) {
+  const msg = JSON.stringify(obj);
+  for (const c of m.players.values()) if (c !== except) sendRaw(c, msg);
+}
+
+function onState(c, m, now) {
+  if (c.state !== 'playing' || !c.alive) return;
+  const x = +m.x, z = +m.z, yaw = +m.yaw;
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(yaw)) return;
+  const dt = clamp((now - c.lastSt) / 1000, 0.02, 1.5);
+  c.lastSt = now;
+  const dx = x - c.x, dz = z - c.z, dist = Math.hypot(dx, dz), maxD = MAX_SPEED * 1.2 * dt + 1.5;
+  let nx = x, nz = z;
+  if (dist > maxD) { // moving faster than possible: clamp and tell the client where it really is
+    const k = maxD / dist; nx = c.x + dx * k; nz = c.z + dz * k;
+    if (++c.violations > 400) { closeConn(c, 1008); return; }
+    if (now - c.lastFix > 250) { c.lastFix = now; send(c, { t: 'fix', x: r2(nx), z: r2(nz) }); }
+  }
+  const d = Math.hypot(nx, nz);
+  if (d > PLAYABLE_EDGE) { nx *= PLAYABLE_EDGE / d; nz *= PLAYABLE_EDGE / d; }
+  c.x = nx; c.z = nz;
+  c.yaw = clamp(yaw, -50, 50);
+  c.flags = (m.f | 0) & 3;
+}
+
+const isVec3 = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+
+function onShoot(c, m, now) {
+  if (c.state !== 'playing' || !c.alive) return;
+  if (now - c.lastShot < 80) return; // fire-rate limit (real cooldown is 115ms)
+  if (!isVec3(m.o) || !isVec3(m.d)) return;
+  if (Math.hypot(m.o[0] - c.x, m.o[2] - c.z) > 8 || m.o[1] < 0 || m.o[1] > 6) return; // must start near the shooter
+  const len = Math.hypot(m.d[0], m.d[1], m.d[2]);
+  if (len < 0.001) return;
+  c.lastShot = now;
+  const sid = m.sid | 0, d = [m.d[0] / len, m.d[1] / len, m.d[2] / len];
+  c.match.shots.set(c.id + ':' + sid, { t: now, o: m.o, d, used: false });
+  broadcast(c.match, { t: 'shot', s: c.id, i: sid, o: m.o.map(r2), d: d.map(v => Math.round(v * 1000) / 1000) }, c);
+}
+
+function pointSegDist(px, py, pz, o, d, L) {
+  const t = clamp((px - o[0]) * d[0] + (py - o[1]) * d[1] + (pz - o[2]) * d[2], 0, L);
+  return Math.hypot(px - (o[0] + d[0] * t), py - (o[1] + d[1] * t), pz - (o[2] + d[2] * t));
+}
+
+function onHit(c, m, now) { // sent by the VICTIM's client: "bullet (s,i) hit me"
+  if (c.state !== 'playing' || !c.alive) return;
+  const match = c.match, sid = m.s | 0, rec = match.shots.get(sid + ':' + (m.i | 0));
+  if (!rec || rec.used || sid === c.id) return;
+  if (now - rec.t > 2200 || now - match.t0 < SPAWN_PROTECT_MS) return;
+  if (pointSegDist(c.x, 1.3, c.z, rec.o, rec.d, BULLET_SPEED * BULLET_LIFE) > 4.5) return; // bullet never went near you
+  rec.used = true;
+  damage(match, c, PLAYER_DAMAGE, match.players.get(sid) || null);
+}
+
+function onPickup(c, m) {
+  if (c.state !== 'playing' || !c.alive) return;
+  const i = m.i | 0, kind = m.k, match = c.match;
+  if (i < 0 || i >= PICKUP_COUNT || match.claimed.has(i) || !['health', 'shield', 'ammo'].includes(kind)) return;
+  match.claimed.add(i);
+  if (kind === 'health') c.hp = Math.min(100, c.hp + 28);
+  else if (kind === 'shield') c.sh = Math.min(100, c.sh + 28);
+  broadcast(match, { t: 'picked', i });
+  send(c, { t: 'hp', hp: Math.ceil(c.hp), sh: Math.ceil(c.sh) });
+}
+
+function damage(m, v, amount, killer) {
+  if (!v.alive) return;
+  let rest = amount;
+  if (v.sh > 0) { const used = Math.min(v.sh, rest); v.sh -= used; rest -= used; }
+  v.hp -= rest;
+  if (v.hp <= 0) { v.hp = 0; kill(m, v, killer); }
+  else send(v, { t: 'hp', hp: Math.ceil(v.hp), sh: Math.ceil(v.sh) });
+}
+
+function kill(m, v, killer) {
+  if (!v.alive) return;
+  v.alive = false; m.alive--;
+  if (killer && killer !== v) killer.kills++;
+  broadcast(m, { t: 'kill', v: v.id, vn: v.name, k: killer && killer !== v ? killer.id : 0, kn: killer && killer !== v ? killer.name : '', a: m.alive, place: m.alive + 1, total: m.total });
+  if (m.alive <= 1) endMatch(m);
+}
+
+function endMatch(m) {
+  if (m.ended) return;
+  m.ended = true;
+  const winner = [...m.players.values()].find(c => c.alive);
+  broadcast(m, { t: 'end', w: winner ? winner.id : 0, wn: winner ? winner.name : '' });
+  for (const c of m.players.values()) { c.state = 'idle'; c.match = null; c.alive = false; }
+  matches.delete(m);
+  console.log(`[match ${m.id}] ended, winner: ${winner ? winner.name : 'none'}`);
+}
+
+function matchTick(m) {
+  if (m.ended) return;
+  const now = Date.now(), zr = zoneRadius(m);
+  if (now - m.lastStorm >= 1000) {
+    m.lastStorm = now;
+    for (const c of [...m.players.values()]) if (c.alive && Math.hypot(c.x, c.z) > zr) damage(m, c, STORM_DAMAGE, null);
+    if (m.ended) return;
+  }
+  for (const [k, s] of m.shots) if (now - s.t > 3000) m.shots.delete(k);
+  const arr = [];
+  for (const c of m.players.values()) if (c.alive) arr.push([c.id, r2(c.x), r2(c.z), r2(c.yaw), c.flags]);
+  const msg = JSON.stringify({ t: 'snap', p: arr, zr: r2(zr), a: m.alive });
+  for (const c of m.players.values()) if (c.alive) sendRaw(c, msg);
+}
+
+// ---------- disconnects, timers ----------
+function onDisconnect(c) {
+  if (c.gone) return;
+  c.gone = true;
+  connections.delete(c.id);
+  const n = (ipCounts.get(c.ip) || 1) - 1;
+  if (n <= 0) ipCounts.delete(c.ip); else ipCounts.set(c.ip, n);
+  if (lobby.delete(c)) updateLobby();
+  if (c.match && !c.match.ended && c.alive) kill(c.match, c, null); // leaving = eliminated
+}
+
+setInterval(() => { for (const m of [...matches]) matchTick(m); }, 1000 / TICK_HZ);
+setInterval(() => { // 1 Hz: lobby countdown
+  if (lobbyStartAt && Date.now() >= lobbyStartAt && lobby.size >= MIN_PLAYERS) launchMatch();
+  else if (lobby.size) broadcastLobby();
+}, 1000);
+setInterval(() => { // keep-alive: drop silent connections
+  const now = Date.now();
+  for (const c of connections.values()) {
+    if (now - c.lastSeen > 45000) { closeConn(c, 1001); continue; }
+    try { c.socket.write(encodeFrame(0x9, Buffer.alloc(0))); } catch (e) {}
+  }
+}, 15000).unref();
+
+if (require.main === module) {
+  server.listen(PORT, () => console.log(`Dropzone Royale server on http://localhost:${PORT}  (min ${MIN_PLAYERS}, max ${MAX_PLAYERS} players, lobby ${LOBBY_COUNTDOWN_MS / 1000}s)`));
+}
+module.exports = { server };
