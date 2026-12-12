@@ -67,3 +67,74 @@ body.mobile-playing #bottom{left:50%;right:auto;transform:translateX(-50%);botto
  body.mobile-playing #mobileActions{right:8px;bottom:20px;grid-template-columns:repeat(3,56px);gap:5px}
  body.mobile-playing #mobileActions button{width:56px;height:52px;font-size:11px}
 }
+
+/* ================= START MENU REDESIGN ================= */
+#overlay{overflow:hidden;background:radial-gradient(ellipse at 50% 38%,#14506fd9 0%,#0a2438f0 42%,#030a14fa 82%)}
+.bgFx{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.bgFx .scan{position:absolute;inset:0;background:repeating-linear-gradient(to bottom,#ffffff07 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 55%,#000a 100%)}
+.bgFx .grid{position:absolute;left:-60%;right:-60%;bottom:-6%;height:62%;background-image:linear-gradient(#54e6ff30 1px,transparent 1px),linear-gradient(90deg,#54e6ff30 1px,transparent 1px);background-size:58px 58px;transform:perspective(520px) rotateX(64deg);transform-origin:50% 100%;-webkit-mask-image:linear-gradient(to top,#000 5%,transparent 80%);mask-image:linear-gradient(to top,#000 5%,transparent 80%);animation:gridScroll 5s linear infinite}
+@keyframes gridScroll{to{background-position:0 58px}}
+/* Storm rings: the same circle motif as the in-game safe zone, slowly closing in */
+.bgFx .ring{position:absolute;left:50%;top:44%;border-radius:50%;transform:translate(-50%,-50%)}
+.bgFx .r1{width:62vmin;height:62vmin;border:2px solid #54e6ff66;box-shadow:0 0 40px #54e6ff30,inset 0 0 60px #54e6ff18}
+.bgFx .r2{width:92vmin;height:92vmin;border:2px dashed #54e6ff3a;animation:ringSpin 60s linear infinite}
+.bgFx .r3{width:128vmin;height:128vmin;border:1px solid #54e6ff40;animation:stormClose 7s ease-in infinite}
+.bgFx .r4{width:128vmin;height:128vmin;border:1px solid #54e6ff40;animation:stormClose 7s ease-in 3.5s infinite}
+@keyframes ringSpin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+@keyframes stormClose{0%{transform:translate(-50%,-50%) scale(1);opacity:0}15%{opacity:.8}100%{transform:translate(-50%,-50%) scale(.48);opacity:0}}
+.bgFx .spark{position:absolute;bottom:-10px;left:var(--x);width:4px;height:4px;border-radius:50%;background:#8defff;box-shadow:0 0 10px 2px #54e6ffaa;opacity:0;animation:sparkRise var(--t) linear var(--d) infinite}
+@keyframes sparkRise{0%{transform:translateY(0) scale(.6);opacity:0}12%{opacity:.9}100%{transform:translateY(-105vh) scale(1.2);opacity:0}}
+
+.card{position:relative;z-index:1;border-radius:26px;border:1px solid #54e6ff3d;background:linear-gradient(160deg,#10314ced,#06121fF2);box-shadow:0 0 0 1px #000a,0 34px 110px #000c,0 0 70px #2bd9ff1f,inset 0 1px 0 #ffffff26;animation:cardIn .7s cubic-bezier(.2,.9,.25,1) both}
+.card::before{content:"";position:absolute;inset:9px;border-radius:18px;border:1px solid #54e6ff1c;pointer-events:none}
+.card::after{content:"";position:absolute;left:14%;right:14%;top:-1px;height:2px;background:linear-gradient(90deg,transparent,#54e6ff,transparent);box-shadow:0 0 18px #54e6ff;pointer-events:none}
+@keyframes cardIn{from{opacity:0;transform:translateY(22px) scale(.97)}to{opacity:1;transform:none}}
+.card .eyebrow{display:flex;align-items:center;justify-content:center;gap:12px;color:#8defff;text-shadow:0 0 14px #54e6ff88}
+.card .eyebrow::before,.card .eyebrow::after{content:"";width:34px;height:1px;background:linear-gradient(90deg,transparent,#54e6ff)}
+.card .eyebrow::after{transform:scaleX(-1)}
+.card h1{font-size:clamp(46px,10vw,80px);line-height:.85;letter-spacing:-.055em;font-style:italic;background:linear-gradient(180deg,#fff 18%,#c7f2ff 55%,#7fdcf2);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #03101a) drop-shadow(0 0 26px #54e6ff55)}
+.card h1 span{background:linear-gradient(180deg,#b5f9ff,#22c4e8 75%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.card .subtitle{color:#aac3d6}
+
+.statStrip{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:2px 0 20px}
+.statStrip div{padding:9px 6px;border-radius:10px;border:1px solid #54e6ff22;background:linear-gradient(180deg,#54e6ff14,#54e6ff05)}
+.statStrip b{display:block;font-size:20px;font-weight:1000;color:#fff;letter-spacing:-.02em;text-shadow:0 0 14px #54e6ff77}
+.statStrip span{display:block;margin-top:2px;font-size:9px;font-weight:900;letter-spacing:.16em;color:#7fa6bd}
+.pickLabel{font-size:10px;font-weight:900;letter-spacing:.24em;color:#6f93aa;margin-bottom:10px}
+
+#modePicker{margin:0 0 6px;gap:14px}
+.modeBtn{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:140px;padding:16px 20px;border-radius:16px;font-size:14px;letter-spacing:.16em;background:linear-gradient(160deg,#1b3a54,#0c2033);border:1px solid #54e6ff33;color:#dff7ff;transition:transform .15s,box-shadow .2s,border-color .2s}
+.modeBtn .ico{font-size:30px;line-height:1;filter:drop-shadow(0 2px 6px #0008)}
+.modeBtn:hover{border-color:#54e6ffaa;box-shadow:0 0 28px #54e6ff40,inset 0 0 22px #54e6ff1c;transform:translateY(-3px)}
+.modeBtn.selected{background:linear-gradient(160deg,#35d9f3,#87f2ff);color:#06131e}
+
+#startBtn{position:relative;overflow:hidden;font-size:18px;letter-spacing:.22em;padding:17px 58px;border-radius:15px;border:1px solid #ffffff66;background:linear-gradient(90deg,#2fd3f0,#8ff5ff);box-shadow:0 10px 40px #2bd9ff55,inset 0 1px 0 #fff9;animation:startPulse 2.4s ease-in-out infinite}
+#startBtn::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:38%;background:linear-gradient(100deg,transparent,#ffffffb0,transparent);transform:skewX(-20deg);animation:btnShine 3.4s ease-in-out infinite}
+@keyframes startPulse{50%{box-shadow:0 10px 60px #2bd9ffaa,inset 0 1px 0 #fff9}}
+@keyframes btnShine{0%,55%{left:-60%}100%{left:130%}}
+#menuSettings{margin-top:14px;background:transparent;border:1px solid #54e6ff33;color:#9ec3d6;letter-spacing:.2em;font-size:12px;transition:border-color .2s,color .2s}
+#menuSettings:hover{border-color:#54e6ff99;color:#fff}
+
+.card .controls{gap:7px;margin-top:24px}
+.card .controls div{border:1px solid #54e6ff1c;background:#0a1c2f99;color:#9fbacb;border-radius:9px}
+.card .controls b{display:inline-block;padding:2px 8px;margin-right:2px;border-radius:6px;background:#0d2236;border:1px solid #54e6ff44;border-bottom-width:3px;color:#c9f7ff;font-size:11px}
+.card .foot{letter-spacing:.06em;color:#6f8ea3}
+
+@media(max-height:560px){.statStrip,.pickLabel{display:none}.card h1{font-size:44px}.bgFx .grid{display:none}}
+@media(max-width:650px){.modeBtn{min-width:120px;padding:13px 14px}.statStrip b{font-size:17px}#startBtn{padding:15px 40px;font-size:16px}}
+@media(prefers-reduced-motion:reduce){.bgFx *,.card,#startBtn,#startBtn::after{animation:none!important}}
+
+/* Fit the menu on shorter screens (laptops, small windows) and scroll as a last resort */
+#overlay{background:radial-gradient(ellipse at 50% 38%,#14506ff0 0%,#0a2438f7 42%,#030a14fc 82%)}
+.card{max-height:96dvh;overflow-y:auto;scrollbar-width:none}.card::-webkit-scrollbar{display:none}
+@media(max-height:820px){
+ .card{padding:22px 30px}
+ .card h1{font-size:clamp(44px,8vw,62px)}
+ .card .subtitle{margin:10px auto 14px;font-size:14px}
+ .statStrip{margin:0 0 12px}.statStrip b{font-size:17px}
+ .pickLabel{display:none}
+ #modePicker{margin:12px 0 4px}.modeBtn{padding:11px 18px}.modeBtn .ico{font-size:24px}
+ #menuSettings{margin-top:10px;padding:9px 22px}
+ .card .controls{margin-top:14px}.card .controls div{padding:7px 9px}
+ .card .foot{margin-top:12px}
+}

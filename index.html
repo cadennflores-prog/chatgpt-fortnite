@@ -25,10 +25,19 @@
  <button id="hudSettings" aria-label="Open settings" title="Settings">⚙ SETTINGS</button>
  <div id="tips">WASD MOVE · MOVE MOUSE TO LOOK · LEFT CLICK FIRE · SHIFT SPRINT · R RELOAD · ESC PAUSE</div>
 </div>
-<div id="overlay"><div class="card">
+<div id="overlay">
+ <div class="bgFx" aria-hidden="true">
+  <i class="ring r1"></i><i class="ring r2"></i><i class="ring r3"></i><i class="ring r4"></i>
+  <span class="grid"></span>
+  <i class="spark" style="--x:8%;--d:0s;--t:9s"></i><i class="spark" style="--x:19%;--d:2.5s;--t:11s"></i><i class="spark" style="--x:33%;--d:5s;--t:8s"></i><i class="spark" style="--x:47%;--d:1.2s;--t:12s"></i><i class="spark" style="--x:61%;--d:3.8s;--t:9.5s"></i><i class="spark" style="--x:74%;--d:6s;--t:10.5s"></i><i class="spark" style="--x:86%;--d:0.8s;--t:8.5s"></i><i class="spark" style="--x:94%;--d:4.4s;--t:11.5s"></i>
+  <span class="scan"></span>
+ </div>
+ <div class="card">
  <div class="eyebrow">A NEW 3D BATTLE ROYALE</div><h1>DROPZONE<br><span>ROYALE</span></h1>
  <p class="subtitle" id="subtitle">Explore a 50% larger island, collect supplies, and outlast 48 rival bots. Stay inside the shrinking storm circle.</p>
- <div id="modePicker"><button id="pcMode" class="modeBtn">PC</button><button id="mobileMode" class="modeBtn">MOBILE</button></div>
+ <div class="statStrip"><div><b>48</b><span>RIVAL BOTS</span></div><div><b>330²</b><span>ISLAND SIZE</span></div><div><b>6:00</b><span>DAY / NIGHT</span></div></div>
+ <div class="pickLabel">CHOOSE YOUR PLATFORM</div>
+ <div id="modePicker"><button id="pcMode" class="modeBtn"><span class="ico">🖥️</span>PC</button><button id="mobileMode" class="modeBtn"><span class="ico">📱</span>MOBILE</button></div>
  <button id="startBtn" style="display:none">DROP IN</button>
  <button id="menuSettings" class="secondaryBtn">SETTINGS</button>
  <div class="controls" id="controlGuide"><div><b>W A S D</b> — Move</div><div><b>MOUSE</b> — Look around / aim</div><div><b>LEFT CLICK</b> — Fire</div><div><b>SHIFT</b> — Sprint</div><div><b>R</b> — Reload</div></div>
