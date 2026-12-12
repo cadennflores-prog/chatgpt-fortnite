@@ -814,7 +814,7 @@ function mpServerUrl(){
  if(url){if(!/^wss?:\/\//.test(url))url=(location.protocol==='https:'?'wss://':'ws://')+url;if(!/\/ws$/.test(url))url=url.replace(/\/$/,'')+'/ws';return url}
  return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws';
 }
-const MP={ws:null,active:false,me:0,players:new Map(),sid:0,sendTimer:0,zr:ZONE_START_RADIUS,aliveCount:1};
+const MP={ws:null,serverV:1,active:false,me:0,players:new Map(),sid:0,sendTimer:0,zr:ZONE_START_RADIUS,aliveCount:1};
 const mpBtn=document.querySelector('#mpBtn'),mpName=document.querySelector('#mpName'),mpLobby=document.querySelector('#mpLobby'),mpStatus=document.querySelector('#mpStatus'),mpLeave=document.querySelector('#mpLeave');
 try{mpName.value=localStorage.getItem('dropzoneName')||''}catch(e){}
 const mpTmpOrigin=new THREE.Vector3(),mpTmpDir=new THREE.Vector3();
@@ -860,7 +860,7 @@ function mpStart(m){
  for(const r of MP.players.values())mpRemoveRemote(r);MP.players.clear();
  activeBulletCount=0;bulletBatch.count=0;
  for(const p of m.players){
-  if(p.id===m.me){player.pos.set(p.x,0,p.z);continue}
+  if(p.id===m.me){player.pos.set(p.x,0,p.z);if(p.skin!==player.group.userData.skinIndex)setPlayerSkin(p.skin);continue} // look exactly how the server (and everyone else) sees you
   const group=makeCharacter(true,p.skin);group.position.set(p.x,0,p.z);
   const tag=mpMakeTag(p.name);tag.position.y=3.35;group.add(tag);
   MP.players.set(p.id,{id:p.id,name:p.name,group,x:p.x,z:p.z,tx:p.x,tz:p.z,tyaw:0,flags:0,fire:0});
@@ -875,10 +875,10 @@ function mpStart(m){
 }
 function mpHandle(m){
  switch(m.t){
-  case 'hello':MP.me=m.id;break;
+  case 'hello':MP.me=m.id;MP.serverV=m.v||1;break;
   case 'lobby':{
    const when=m.in>=0?'Match starts in <b>'+m.in+'s</b>':'Waiting for players (need '+m.min+' to start)';
-   mpStatus.innerHTML='<b>'+m.n+'</b> / '+m.max+' players in lobby<br>'+when;break}
+   mpStatus.innerHTML='<b>'+m.n+'</b> / '+m.max+' players in lobby<br>'+when+(MP.serverV<2?'<br><small style="color:#ffb36b">The game server is outdated: other players will not see your skin until server.js is redeployed.</small>':'');break}
   case 'start':mpStart(m);break;
   case 'snap':
    MP.zr=m.zr;MP.aliveCount=m.a;

@@ -115,7 +115,7 @@ function onConnect(socket, ip) {
   });
   socket.on('error', () => {});
   socket.on('close', () => onDisconnect(c));
-  send(c, { t: 'hello', id: c.id });
+  send(c, { t: 'hello', id: c.id, v: 2 }); // v2 = honours the chosen skin
 }
 
 function parseFrames(c) {
