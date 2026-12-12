@@ -26,7 +26,7 @@
 </div>
 <div id="overlay"><div class="card">
  <div class="eyebrow">A NEW 3D BATTLE ROYALE</div><h1>DROPZONE<br><span>ROYALE</span></h1>
- <p class="subtitle" id="subtitle">Drop into the arena, collect supplies, and outlast 32 rival bots. Stay inside the shrinking storm circle.</p>
+ <p class="subtitle" id="subtitle">Explore a 50% larger island, collect supplies, and outlast 32 rival bots. Stay inside the shrinking storm circle.</p>
  <div id="modePicker"><button id="pcMode" class="modeBtn">PC</button><button id="mobileMode" class="modeBtn">MOBILE</button></div>
  <button id="startBtn" style="display:none">DROP IN</button>
  <button id="menuSettings" class="secondaryBtn">SETTINGS</button>
@@ -49,6 +49,12 @@
    <button id="performanceToggle" class="toggleSwitch" type="button" aria-pressed="true"><span></span><b id="performanceState">ON</b></button>
   </div>
   <p id="performanceDescription" class="graphicsDescription">Performance Boost is ON for smoother play.</p>
+  <div class="chunkSetting">
+   <div class="chunkSettingHeading"><strong>WORLD CHUNKS</strong><output id="chunkDistanceValue" for="chunkDistanceSlider">3</output></div>
+   <input id="chunkDistanceSlider" class="chunkSlider" type="range" min="1" max="8" step="1" value="3" aria-label="World chunk view distance">
+   <div class="chunkScaleLabels"><span>FEWER · SMOOTHER</span><span>MORE · FARTHER VIEW</span></div>
+   <p id="chunkDescription" class="graphicsDescription">Balanced view · recommended for most devices.</p>
+  </div>
   <div id="mobileFullscreenRow" class="settingRow mobileFullscreenSetting">
    <div class="settingCopy"><strong>MOBILE FULLSCREEN</strong><small id="mobileFullscreenStatus">Expand the game to fill your phone screen. Availability depends on your browser.</small></div>
    <button id="mobileFullscreenButton" class="fullscreenSettingButton" type="button">ENTER</button>

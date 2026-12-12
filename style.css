@@ -44,3 +44,13 @@
 .fullscreenSettingButton{flex:0 0 86px;min-width:86px;padding:10px 12px;border-radius:30px;background:linear-gradient(90deg,#35d9f3,#87f2ff);color:#06131e;border:1px solid #ffffff55;box-shadow:none;font-size:11px;letter-spacing:.08em}
 .mobileFullscreenSetting .settingCopy small{max-width:245px}
 @media(max-width:650px){.mobileFullscreenSetting .settingCopy small{max-width:190px}.fullscreenSettingButton{min-width:78px;flex-basis:78px;padding:10px 8px}}
+
+/* Chunk distance control (available in both PC and Mobile modes). */
+.settingsCard{max-height:92dvh;overflow-y:auto;overscroll-behavior:contain}
+.chunkSetting{margin:4px 0 16px;padding:14px 15px;border:1px solid #ffffff24;border-radius:13px;background:#0718278c}
+.chunkSettingHeading{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#effaff;font-size:13px;letter-spacing:.06em}
+#chunkDistanceValue{min-width:30px;padding:4px 9px;border-radius:8px;background:#143b50;color:var(--cyan);font-size:15px;font-weight:1000;text-align:center}
+.chunkSlider{display:block;width:100%;margin:16px 0 9px;accent-color:var(--cyan);cursor:pointer;touch-action:pan-y}
+.chunkScaleLabels{display:flex;justify-content:space-between;gap:8px;color:#8fa9bd;font-size:9px;font-weight:900;letter-spacing:.06em}
+.chunkSetting .graphicsDescription{min-height:0;margin:10px 0 0}
+@media(max-height:720px){.settingsCard{padding:22px 18px}.settingsIntro{margin-bottom:14px}.graphicsDescription{margin:8px 0 12px}}
