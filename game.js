@@ -128,23 +128,43 @@ function addSceneryInstances(){
 }
 function pointClear(x,z,margin=7){return Math.hypot(x,z)>margin&&!obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+3)}
 for(let i=0;i<138;i++){let x,z;do{x=rand(-SCENERY_LIMIT,SCENERY_LIMIT);z=rand(-SCENERY_LIMIT,SCENERY_LIMIT)}while(!pointClear(x,z,19)||Math.hypot(x,z)>PLAYABLE_EDGE-8);if(Math.random()<.72)addTree(x,z,rand(.72,1.3));else addRock(x,z,rand(.7,1.35));}
-// Small buildings / cover huts around the map.
+// Repeated static hut parts are instanced across nearby map chunks. This keeps
+// the same geometry/material detail while avoiding dozens of separate Mesh draws.
+const hutParts={
+ base:{geometry:new THREE.BoxGeometry(8,4.1,7),material:mat(0xb58a58),detail:false,matrices:[]},
+ roof:{geometry:new THREE.ConeGeometry(6.2,3,4),material:mat(0x704a38),detail:false,matrices:[]},
+ door:{geometry:new THREE.BoxGeometry(1.4,2.4,.12),material:mat(0x402b24),detail:false,matrices:[]},
+ beam:{geometry:new THREE.BoxGeometry(.22,4.1,.22),material:mat(0x49352a),detail:true,matrices:[]},
+ pane:{geometry:new THREE.BoxGeometry(1.18,1.08,.09),material:new THREE.MeshStandardMaterial({color:0x6fb5c5,emissive:0x173b4b,emissiveIntensity:.35,roughness:.24,metalness:.25}),detail:true,matrices:[]},
+ frame:{geometry:new THREE.BoxGeometry(1.38,1.28,.13),material:mat(0x49352a),detail:true,matrices:[]},
+ cross:{geometry:new THREE.BoxGeometry(.07,1.1,.08),material:mat(0x49352a),detail:true,matrices:[]},
+ lintel:{geometry:new THREE.BoxGeometry(1.65,.18,.2),material:mat(0x49352a),detail:true,matrices:[]},
+ chimney:{geometry:new THREE.BoxGeometry(.8,2.25,.8),material:mat(0x70564a),detail:true,matrices:[]},
+ chimneyCap:{geometry:new THREE.BoxGeometry(1.05,.18,1.05),material:mat(0x49352a),detail:true,matrices:[]}
+};
+function pushHutPart(name,x,z,ox,oy,oz,rx=0,ry=0,rz=0,sx=1,sy=1,sz=1){
+ dummy.position.set(x+ox,oy,z+oz);dummy.rotation.set(rx,ry,rz);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();hutParts[name].matrices.push(dummy.matrix.clone());
+}
 function addHut(x,z){
- const g=new THREE.Group();g.position.set(x,0,z);
- const wallMat=mat(0xb58a58),roofMat=mat(0x704a38),doorMat=mat(0x402b24);
- const base=new THREE.Mesh(new THREE.BoxGeometry(8,4.1,7),wallMat);base.position.y=2;base.castShadow=true;base.receiveShadow=true;g.add(base);
- const roof=new THREE.Mesh(new THREE.ConeGeometry(6.2,3,4),roofMat);roof.position.y=5.3;roof.rotation.y=Math.PI/4;roof.castShadow=true;g.add(roof);
- const door=new THREE.Mesh(new THREE.BoxGeometry(1.4,2.4,.12),doorMat);door.position.set(0,1.2,-3.56);g.add(door);chunkRoot(x,z,false).add(g);
- // Added trim, windows, timber supports and chimney live in the optional detail layer.
- const d=new THREE.Group();d.position.set(x,0,z);const trimMat=mat(0x49352a),glassMat=new THREE.MeshStandardMaterial({color:0x6fb5c5,emissive:0x173b4b,emissiveIntensity:.35,roughness:.24,metalness:.25});
- const beamGeo=new THREE.BoxGeometry(.22,4.1,.22);for(const bx of [-3.78,3.78]){const beam=new THREE.Mesh(beamGeo,trimMat);beam.position.set(bx,2,-3.48);d.add(beam)}
- for(const wx of [-2.25,2.25]){const pane=new THREE.Mesh(new THREE.BoxGeometry(1.18,1.08,.09),glassMat);pane.position.set(wx,2.55,-3.57);d.add(pane);const frame=new THREE.Mesh(new THREE.BoxGeometry(1.38,1.28,.13),trimMat);frame.position.set(wx,2.55,-3.64);frame.scale.z=.45;d.add(frame);const cross=new THREE.Mesh(new THREE.BoxGeometry(.07,1.1,.08),trimMat);cross.position.set(wx,2.55,-3.72);d.add(cross)}
- const lintel=new THREE.Mesh(new THREE.BoxGeometry(1.65,.18,.2),trimMat);lintel.position.set(0,2.48,-3.69);d.add(lintel);
- const chimney=new THREE.Mesh(new THREE.BoxGeometry(.8,2.25,.8),mat(0x70564a));chimney.position.set(2.6,6.05,.8);d.add(chimney);const chimneyCap=new THREE.Mesh(new THREE.BoxGeometry(1.05,.18,1.05),trimMat);chimneyCap.position.set(2.6,7.18,.8);d.add(chimneyCap);
- chunkRoot(x,z,true).add(d);obstacles.push({x,z,r:5.2});
+ pushHutPart('base',x,z,0,2,0);
+ pushHutPart('roof',x,z,0,5.3,0,0,Math.PI/4);
+ pushHutPart('door',x,z,0,1.2,-3.56);
+ for(const bx of [-3.78,3.78])pushHutPart('beam',x,z,bx,2,-3.48);
+ for(const wx of [-2.25,2.25]){
+  pushHutPart('pane',x,z,wx,2.55,-3.57);
+  pushHutPart('frame',x,z,wx,2.55,-3.64,0,0,0,1,1,.45);
+  pushHutPart('cross',x,z,wx,2.55,-3.72);
+ }
+ pushHutPart('lintel',x,z,0,2.48,-3.69);
+ pushHutPart('chimney',x,z,2.6,6.05,.8);
+ pushHutPart('chimneyCap',x,z,2.6,7.18,.8);
+ obstacles.push({x,z,r:5.2});
 }
 const HUT_SITES=[[-38,-35],[43,31],[-57,48],[61,-49],[-8,-78],[72,67]].map(([x,z])=>[x*MAP_SCALE,z*MAP_SCALE]);
 for(const [hx,hz] of HUT_SITES)addHut(hx,hz);
+for(const part of Object.values(hutParts)){
+ if(part.matrices.length)addChunkedInstances(part.geometry,part.material,part.matrices,part.detail);
+}
 addSceneryInstances();
 function addEnhancedGroundDetails(){
  const bladeGeoA=new THREE.ConeGeometry(.075,.42,3),bladeGeoB=new THREE.ConeGeometry(.06,.31,3);
@@ -337,7 +357,7 @@ function setBotLOD(group,useLowDetail){
  parts.group.visible=useLowDetail;
 }
 const player={group:makeCharacter(false),pos:new THREE.Vector3(0,0,0),health:100,shield:50,ammo:30,maxAmmo:30,reload:0,cooldown:0,invuln:0,kills:0,moveAmount:0,aiming:false,fireAnim:0,hitReact:0};
-const BOT_COUNT=32; // 60% more rivals than the original 20-bot match.
+const BOT_COUNT=48; // 48 AI rivals plus the human player: 49 combatants total.
 const bots=[];const bullets=[];const pickups=[];
 const bulletGeo=new THREE.SphereGeometry(.14,6,6),MAX_ACTIVE_BULLETS=192;
 const bulletBatch=new THREE.InstancedMesh(bulletGeo,new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false}),MAX_ACTIVE_BULLETS);

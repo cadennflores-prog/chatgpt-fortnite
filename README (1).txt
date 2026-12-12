@@ -1,1 +1,107 @@
-Place optional character models, textures, skins, and sound files in this folder. The current game builds its animated characters procedurally in game.js.
+DROPZONE ROYALE 3D — Project files
+
+Files:
+- index.html: the game page and HUD markup
+- style.css: all visual styling
+- game.js: Three.js scene, player, bot AI, controls, combat, zone and game loop
+
+Run the game:
+1. Keep all three files in the same folder.
+2. Open a terminal/command prompt in this folder.
+3. Run: python -m http.server 8000
+4. Open: http://localhost:8000
+
+An internet connection is required to load Three.js from jsDelivr.
+Use a desktop browser with WebGL enabled for the best experience.
+
+FPS counter: A live frames-per-second display appears at the top center of the HUD and refreshes twice per second.
+
+
+Character animation update:
+- Articulated arms and legs with smooth idle/run blending.
+- Sprint lean and running bounce.
+- Weapon follows the right arm with muzzle flashes, recoil, and a timed reload motion.
+- Idle breathing, smooth turning, side-to-side lean, foot lift, sprint gait, and damage flinch.
+- Bots use the same procedural locomotion, aiming, firing, and hit-reaction animations.
+
+Controls:
+- PC: WASD move, mouse look, left click fire, Shift sprint, R reload. Jumping has been removed.
+- Mobile: left joystick move, drag right side to look, FIRE, RUN, and RELOAD touch buttons.
+
+
+Weapon update:
+- Every fighter now carries a detailed, procedurally textured rifle with a receiver, barrel, muzzle, stock, handguard, optic, rails and magazine.
+- Both arms hold the weapon in a two-handed ready stance.
+- Rifle recoil, muzzle flash, moving bolt and magazine-change motion play while firing/reloading.
+- The same weapon model and animation are used by player and bots.
+
+
+PC / fullscreen performance update:
+- The renderer caps its internal pixel count on large and high-DPI displays, while the canvas still fills the full browser window.
+- Adaptive render resolution steps down if FPS remains low and recovers gradually after performance stabilizes. Gameplay simulation is not slowed down.
+- Distant bots use a lightweight character LOD model; nearby bots and the player retain the full animated character and textured rifle.
+- The camera far plane was reduced to avoid rendering unnecessary distant scene content.
+- Real-time shadows remain disabled and static scenery remains instanced for lower draw-call overhead.
+
+
+Larger battle royale update:
+- Match size increased from 20 to 48 AI rival bots (49 total combatants including the player).
+- Bots spawn evenly around the outer ring to spread out the opening engagements.
+- Existing distant-character LOD and adaptive render resolution remain enabled to help maintain performance.
+
+
+LATEST UPDATE
+- Added an in-game SETTINGS panel (available from the title/pause screen and HUD).
+- OLD GRAPHICS ON restores the simpler original look; OFF enables enhanced ground texture, foliage, shrubs, settlement trim, crates and barrels.
+- Graphics preference is saved in this browser.
+- Preserves the 48-bot match, PC/mobile selection, mobile joystick/actions, no-jump controls, weapon model and fullscreen adaptive resolution.
+
+
+LATEST PERFORMANCE UPDATE
+- Added a persistent PERFORMANCE BOOST switch in Settings (ON by default).
+- Performance Boost uses a lower internal render-pixel budget, earlier distant-bot LOD, and adaptive resolution when FPS remains low.
+- Converted live bullets into one InstancedMesh draw call instead of one draw call per projectile.
+- Added a spatial bot grid so projectile collision checks only inspect nearby bots instead of scanning the full squad for every bullet.
+- Reused movement, camera, and obstacle-query vectors/arrays to reduce garbage creation during gameplay.
+- Reduced projectile geometry complexity and slightly lowered minimap/HUD refresh work.
+- Keeps the 48-bot match, enhanced/old graphics selector, detailed weapons, animations, PC/mobile controls and fullscreen behavior.
+
+
+MOBILE FULLSCREEN SETTINGS UPDATE
+- Added a MOBILE FULLSCREEN control inside Settings that is shown only after MOBILE mode is selected.
+- Tap ENTER to request browser fullscreen; the button changes to EXIT while fullscreen is active.
+- The control updates when the browser enters or exits fullscreen and requests the browser to hide its navigation UI where supported.
+- Some mobile browsers restrict page fullscreen; in those browsers the Settings row explains the limitation.
+- PC mode does not display this control.
+
+
+LARGER ISLAND UPDATE
+- Expanded the playable island by 50% in both width and length (220 to 330 world units per side).
+- Expanded the ground plane, perimeter, playable movement boundary, fog/camera range, storm safe zone and minimap scale to match.
+- Spread bot spawns and pickups across the larger island; increased pickups to 50.
+- Added two more settlements for six total huts and additional instanced foliage.
+- Adjusted bot detection and engagement distances to suit the expanded arena.
+- The storm takes slightly longer to close across the larger island.
+- Existing 48 bots, weapons, animations, graphics settings, performance options and mobile fullscreen controls are preserved.
+
+WORLD CHUNKS SETTING (PC + MOBILE)
+- Settings now includes a WORLD CHUNKS range from 1 to 8.
+- Lower values draw fewer nearby scenery chunks and distant bots, with closer fog to hide the cutoff for smoother rendering.
+- Higher values draw more of the island and provide a longer view distance.
+- The default is 3 chunks; the selected value is saved in the browser.
+- World chunk visibility updates as the player moves. Bot AI, collisions, loot and storm simulation continue to run outside the visible render range so gameplay rules remain consistent.
+- The same setting is available in PC and Mobile modes.
+
+
+LARGER MATCH UPDATE
+- Increased the AI rival count from 32 to 48 (49 total combatants including the player).
+- Spawn positions are distributed around the expanded island's outer ring to spread the larger squad across the map.
+- Existing character LOD, world chunks, adaptive render resolution, spatial bot hit-detection grid, and Performance Boost remain enabled to help handle the larger match.
+- Updated the title-screen match description and Players Left starting count.
+
+STATIC PROP INSTANCING UPDATE
+- Repeated tree trunks, tree canopy layers, rocks, grass, bushes, crates and barrels use chunked THREE.InstancedMesh batches.
+- Repeated hut parts (walls, roofs, doors, window glass/frames/crossbars, beams, lintels and chimneys) now share geometry/material batches per world chunk instead of creating dozens of individual Mesh objects.
+- Static collisions remain in the existing obstacle system and are not tied to render instances.
+- Instanced batches are split by world chunk so the WORLD CHUNKS setting continues to cull distant scenery.
+- The current game does not include player-built walls/ramps or fence props; those can use the same instancing approach if those systems are added later.
