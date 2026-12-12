@@ -21,7 +21,7 @@ const MAX_PIXEL_RATIO=1.5;
 const coarsePointer=matchMedia('(pointer: coarse)').matches;
 let performanceMode=true;
 try{const savedPerformance=localStorage.getItem('dropzonePerformanceMode');if(savedPerformance!==null)performanceMode=savedPerformance==='true'}catch(e){}
-let MAX_RENDER_PIXELS=performanceMode?(coarsePointer?1650000:2650000):(coarsePointer?2100000:3500000);
+let MAX_RENDER_PIXELS = performanceMode ? (coarsePointer ? 1650000 : 1800000): (coarsePointer ? 2100000 : 3500000);
 let adaptiveQualityScale=1,activePixelRatio=0,lowFpsSamples=0,highFpsSamples=0;
 function targetPixelRatio(){
  const viewportPixels=Math.max(1,innerWidth*innerHeight);
@@ -742,8 +742,9 @@ function updateDayNight(dt){
  const sunHeight=Math.sin(angle);
  sun.target.position.set(player.pos.x,0,player.pos.z);
  sun.position.set(player.pos.x-Math.cos(angle)*122,player.pos.y+Math.max(18,sunHeight*112),player.pos.z+42);
- sun.shadow.camera.updateProjectionMatrix();
- const wantShadows=daylight>.28;
+ sif (!performanceMode || coarsePointer) {sun.shadow.camera.updateProjectionMatrix();
+}
+const wantShadows = daylight > 0.28 && !(performanceMode && !coarsePointer);
  if(wantShadows!==shadowsActive){
   shadowsActive=wantShadows;
   renderer.shadowMap.enabled=wantShadows;
