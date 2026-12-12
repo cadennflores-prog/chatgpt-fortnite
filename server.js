@@ -107,7 +107,7 @@ function onConnect(socket, ip) {
     id: nextId++, socket, ip, buf: Buffer.alloc(0), frag: null, fragLen: 0, closing: false, gone: false,
     lastSeen: Date.now(), msgWindow: Date.now(), msgCount: 0,
     state: 'idle', name: '', match: null, alive: false, hp: 100, sh: 50, kills: 0,
-    x: 0, z: 0, yaw: 0, flags: 0, lastSt: 0, lastShot: 0, lastFix: 0, violations: 0, skin: 1, vote: null
+    x: 0, z: 0, yaw: 0, flags: 0, lastSt: 0, lastShot: 0, lastFix: 0, violations: 0, skin: 1, vote: null, user: '', soc: false
   };
   connections.set(c.id, c);
   ipCounts.set(ip, (ipCounts.get(ip) || 0) + 1);
@@ -118,7 +118,7 @@ function onConnect(socket, ip) {
   });
   socket.on('error', () => {});
   socket.on('close', () => onDisconnect(c));
-  send(c, { t: 'hello', id: c.id, v: 2 }); // v2 = honours the chosen skin
+  send(c, { t: 'hello', id: c.id, v: 3 }); // v2 = honours the chosen skin, v3 = accounts + friends
 }
 
 function parseFrames(c) {
@@ -177,6 +177,106 @@ function sendRaw(c, text) {
 }
 const send = (c, obj) => sendRaw(c, JSON.stringify(obj));
 
+// ---------- accounts & friends ----------
+// A username is claimed by the first client that asks for it; the client keeps a secret token in localStorage
+// and the server stores only its hash. Friends are stored in DATA_FILE (default users.json next to server.js).
+// NOTE: on hosts with an ephemeral disk (e.g. Render free tier) the file resets on redeploy: point DATA_FILE at a persistent disk.
+const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'users.json');
+const MAX_USERS = 50000, MAX_FRIENDS = 50, USER_RE = /^[A-Za-z0-9_.-]{3,16}$/;
+const users = new Map();   // lowercase username -> { name, th, friends:Set, inc:Set, out:Set }
+const byUser = new Map();  // lowercase username -> Set of live connections
+try {
+  const d = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+  for (const [k, u] of Object.entries(d.users || {})) users.set(k, { name: u.name, th: u.th, friends: new Set(u.friends || []), inc: new Set(u.inc || []), out: new Set(u.out || []) });
+  console.log(`Loaded ${users.size} accounts from ${DATA_FILE}`);
+} catch (e) { /* first run */ }
+let saveTimer = null;
+function saveUsers() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    const o = {};
+    for (const [k, u] of users) o[k] = { name: u.name, th: u.th, friends: [...u.friends], inc: [...u.inc], out: [...u.out] };
+    fs.writeFile(DATA_FILE + '.tmp', JSON.stringify({ users: o }), err => { if (!err) fs.rename(DATA_FILE + '.tmp', DATA_FILE, () => {}); });
+  }, 1500);
+}
+const hashToken = t => crypto.createHash('sha256').update('dz:' + t).digest('hex');
+const regCounts = new Map();
+function regLimited(ip) { // max 6 new accounts per IP per hour
+  const now = Date.now(); let r = regCounts.get(ip);
+  if (!r || now - r.t > 3600000) { r = { t: now, n: 0 }; regCounts.set(ip, r); }
+  return ++r.n > 6;
+}
+const nameOf = k => { const u = users.get(k); return u ? u.name : k; };
+function presence(key) {
+  const set = byUser.get(key);
+  if (!set || !set.size) return 'offline';
+  let s = 'online';
+  for (const c of set) { if (c.state === 'playing') return 'match'; if (c.state === 'queued') s = 'lobby'; }
+  return s;
+}
+function friendsMsg(key) {
+  const u = users.get(key), rank = { match: 0, lobby: 1, online: 2, offline: 3 };
+  const list = [...u.friends].map(k => ({ n: nameOf(k), s: presence(k) })).sort((a, b) => rank[a.s] - rank[b.s] || a.n.localeCompare(b.n));
+  return JSON.stringify({ t: 'friends', me: u.name, list, inc: [...u.inc].map(nameOf), out: [...u.out].map(nameOf) });
+}
+function pushFriends(key) {
+  const set = byUser.get(key); if (!set) return;
+  let msg = null;
+  for (const c of set) if (c.soc) { msg = msg || friendsMsg(key); sendRaw(c, msg); }
+}
+function notifyPresence(key) { const u = users.get(key); if (u) for (const fk of u.friends) pushFriends(fk); }
+const pres = c => { if (c.user) notifyPresence(c.user); };
+
+function onAuth(c, m) {
+  if (c.user) return;
+  const name = String(m.name || '').trim(), tok = String(m.token || '');
+  if (!USER_RE.test(name) || !/^[0-9a-f]{32,64}$/.test(tok)) { send(c, { t: 'auth_fail', r: 'invalid' }); return; }
+  const key = name.toLowerCase(), th = hashToken(tok);
+  let u = users.get(key);
+  if (!u) {
+    if (users.size >= MAX_USERS || regLimited(c.ip)) { send(c, { t: 'auth_fail', r: 'full' }); return; }
+    u = { name, th, friends: new Set(), inc: new Set(), out: new Set() };
+    users.set(key, u); saveUsers();
+  } else if (u.th !== th) { send(c, { t: 'auth_fail', r: 'taken' }); return; }
+  c.user = key; c.soc = !!m.soc;
+  if (!byUser.has(key)) byUser.set(key, new Set());
+  byUser.get(key).add(c);
+  send(c, { t: 'auth_ok', name: u.name });
+  if (c.soc) pushFriends(key);
+  notifyPresence(key);
+}
+
+function befriend(me, mk, other, ok) {
+  me.inc.delete(ok); me.out.delete(ok); other.inc.delete(mk); other.out.delete(mk);
+  me.friends.add(ok); other.friends.add(mk);
+}
+function onFriend(c, m) {
+  if (!c.user) return;
+  const me = users.get(c.user), key = String(m.n || '').trim().toLowerCase(), other = users.get(key);
+  const fb = (ok, text) => send(c, { t: 'fmsg', ok, m: text });
+  if (m.t === 'fadd') {
+    if (!USER_RE.test(key) || !other) return fb(false, 'No player with that username.');
+    if (key === c.user) return fb(false, "That's your own username.");
+    if (me.friends.has(key)) return fb(false, other.name + ' is already your friend.');
+    if (me.out.has(key)) return fb(false, 'You already sent ' + other.name + ' a request.');
+    if (me.inc.has(key)) { befriend(me, c.user, other, key); fb(true, 'You and ' + other.name + ' are now friends!'); }
+    else {
+      if (me.friends.size >= MAX_FRIENDS || me.out.size >= MAX_FRIENDS || other.inc.size >= MAX_FRIENDS) return fb(false, 'Friend list is full.');
+      me.out.add(key); other.inc.add(c.user); fb(true, 'Friend request sent to ' + other.name + '.');
+    }
+  } else if (m.t === 'faccept') {
+    if (!other || !me.inc.has(key)) return;
+    befriend(me, c.user, other, key); fb(true, 'You are now friends with ' + other.name + '.');
+  } else if (m.t === 'fdecline') {
+    me.inc.delete(key); if (other) other.out.delete(c.user);
+  } else if (m.t === 'fremove') { // removes a friend or cancels a sent request
+    me.friends.delete(key); me.out.delete(key);
+    if (other) { other.friends.delete(c.user); other.inc.delete(c.user); }
+  }
+  saveUsers(); pushFriends(c.user); if (other) pushFriends(key);
+}
+
 // ---------- message handling ----------
 function onText(c, text) {
   const now = Date.now();
@@ -193,20 +293,25 @@ function dispatch(c, m, now) {
     case 'queue': {
       if (c.state !== 'idle') return;
       let name = String(m.name || '').replace(/[^\w \-.]/g, '').trim().slice(0, 16);
+      if (c.user) name = users.get(c.user).name;
+      else if (users.has(name.toLowerCase())) name = 'Guest' + c.id; // registered usernames cannot be impersonated
       if (!name) name = 'Player' + c.id;
       const sk = Number(m.skin); // cosmetic only: any valid skin index is allowed
       c.pref = Number.isInteger(sk) && sk >= 0 && sk <= 20 ? sk : -1;
       c.name = name; c.state = 'queued'; c.vote = null;
       lobby.add(c);
+      pres(c);
       updateLobby();
       break;
     }
     case 'leave':
-      if (c.state === 'queued') { lobby.delete(c); c.state = 'idle'; send(c, { t: 'left' }); updateLobby(); }
+      if (c.state === 'queued') { lobby.delete(c); c.state = 'idle'; send(c, { t: 'left' }); pres(c); updateLobby(); }
       break;
     case 'vote': // lobby vote: fill empty slots with bots? true = yes, false = no, null = clear
       if (c.state === 'queued') { c.vote = m.v === true ? true : m.v === false ? false : null; updateLobby(); }
       break;
+    case 'auth': onAuth(c, m); break;
+    case 'fadd': case 'faccept': case 'fdecline': case 'fremove': onFriend(c, m); break;
     case 'st': onState(c, m, now); break;
     case 'shoot': onShoot(c, m, now); break;
     case 'hit': onHit(c, m, now); break;
@@ -252,6 +357,7 @@ function launchMatch() {
     m.bots.set(BOT_ID_BASE + k, { id: BOT_ID_BASE + k, isBot: true, name: 'BOT ' + nm, match: m, alive: true, hp: 100, sh: 50, kills: 0, x, z, yaw: 0, flags: 0, skin: 1 + (k % 20), seq: 0, nextShot: t + 1500 + Math.random() * 2000, wx: 0, wz: 0, wt: 0, strafe: 1, strafeT: 0 });
   }
   matches.add(m);
+  for (const c of list) pres(c);
   const roster = [...list, ...m.bots.values()].map(c => ({ id: c.id, name: c.name, skin: c.skin, x: r2(c.x), z: r2(c.z), bot: c.isBot ? 1 : 0 }));
   for (const c of list) send(c, { t: 'start', me: c.id, players: roster });
   console.log(`[match ${m.id}] started with ${list.length} players + ${nb} bots`);
@@ -352,7 +458,7 @@ function endMatch(m) {
   m.ended = true;
   const winner = [...m.players.values(), ...m.bots.values()].find(c => c.alive);
   broadcast(m, { t: 'end', w: winner ? winner.id : 0, wn: winner ? winner.name : '' });
-  for (const c of m.players.values()) { c.state = 'idle'; c.match = null; c.alive = false; }
+  for (const c of m.players.values()) { c.state = 'idle'; c.match = null; c.alive = false; pres(c); }
   matches.delete(m);
   console.log(`[match ${m.id}] ended, winner: ${winner ? winner.name : 'none'}`);
 }
@@ -449,6 +555,7 @@ function onDisconnect(c) {
   if (c.gone) return;
   c.gone = true;
   connections.delete(c.id);
+  if (c.user) { const set = byUser.get(c.user); if (set) { set.delete(c); if (!set.size) byUser.delete(c.user); } notifyPresence(c.user); }
   const n = (ipCounts.get(c.ip) || 1) - 1;
   if (n <= 0) ipCounts.delete(c.ip); else ipCounts.set(c.ip, n);
   if (lobby.delete(c)) updateLobby();

@@ -94,6 +94,15 @@
  <div id="lookHint">DRAG TO LOOK</div>
  <div id="mobileActions"><button id="fireTouch">FIRE</button><button id="sprintTouch">RUN</button><button id="reloadTouch">RELOAD</button></div>
 </div>
+<button id="friendsBtn" type="button" aria-label="Open friends">👥 FRIENDS<i id="friendsBadge"></i></button>
+<div id="friendsPanel" role="dialog" aria-label="Friends">
+ <div class="fpHead"><b>FRIENDS</b><button id="closeFriends" type="button" aria-label="Close friends">×</button></div>
+ <div id="fpClaim"><input id="fpUserInput" maxlength="16" placeholder="CHOOSE A USERNAME" autocomplete="off" spellcheck="false" aria-label="Choose a username"><button id="fpClaimBtn" type="button">CLAIM</button></div>
+ <div id="fpMe"></div>
+ <div id="fpAdd"><input id="fpAddInput" maxlength="16" placeholder="ADD FRIEND BY USERNAME" autocomplete="off" spellcheck="false" aria-label="Friend username"><button id="fpAddBtn" type="button">ADD</button></div>
+ <div id="fpMsg" role="status"></div>
+ <div id="fpList"></div>
+</div>
 <script type="module" src="game.js"></script>
 </body>
 </html>

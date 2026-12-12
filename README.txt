@@ -163,3 +163,11 @@ MULTIPLAYER BOT-FILL VOTE
 - Equip or buy a skin in the SKIN SHOP and the lobby fighter changes immediately. Drag on the stage area to rotate the fighter.
 - A name plate shows your multiplayer name (from the name field) and the equipped skin. In portrait phone layouts the fighter appears above the menu.
 - The island scene is not rendered while you are in the lobby, which saves GPU time. During a match nothing changes.
+
+
+LOBBY LAYOUT + FRIENDS UPDATE
+- The lobby menu is now a compact card in the bottom-right; the fighter stands left of centre. (Portrait phones: fighter on top, menu at the bottom.)
+- FRIENDS button (top-right of the lobby): claim a unique username (3-16 letters/numbers/_ . -), add friends by username, accept/decline requests, and see who is online / in a lobby / in a match.
+- Your username becomes your name in online matches. It is tied to a secret token kept in this browser's localStorage: clearing browser data loses the username (there is no password recovery).
+- server.js (v3) stores usernames (token hashes only) and friend lists in users.json (change with DATA_FILE). On hosts with a temporary disk (Render free tier) this file is wiped on redeploy: mount a persistent disk and point DATA_FILE at it.
+- Guests may still play online with any name that is not a registered username. Friends need the multiplayer server, so the panel does nothing in solo-only hosting.

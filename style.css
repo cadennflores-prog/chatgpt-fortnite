@@ -200,3 +200,41 @@ body.lobbyMode #lobbyPlate{display:flex;flex-direction:column;align-items:center
  body.lobbyMode .card{max-height:56dvh;width:min(94vw,470px);margin-bottom:8px}
  body.lobbyMode #lobbyPlate{display:none}
 }
+
+/* lobby v2: compact menu bottom-right, fighter left of centre */
+body.lobbyMode #overlay{background:linear-gradient(270deg,#030a14e0 0%,#030a14a0 24%,#030a1400 52%);place-items:end end;padding:0 max(14px,2.5vw) max(14px,3vh) 0}
+body.lobbyMode .card{width:min(320px,92vw);padding:14px 16px;border-radius:18px;max-height:80dvh}
+body.lobbyMode .card .eyebrow,body.lobbyMode .controls,body.lobbyMode .foot{display:none}
+body.lobbyMode .card h1{font-size:clamp(28px,4vw,38px);margin:0}
+body.lobbyMode .subtitle{font-size:11px;margin:6px auto 8px;line-height:1.4}
+body.lobbyMode .card button{padding:9px 14px!important;font-size:12px!important;letter-spacing:.14em!important;margin-top:8px!important}
+body.lobbyMode #modePicker{gap:8px}
+body.lobbyMode #mpName{padding:8px 10px;margin-top:8px;font-size:12px}
+body.lobbyMode #lobbyPlate{right:auto;left:35%;transform:translateX(-50%)}
+@media(max-width:650px) and (orientation:portrait){body.lobbyMode #overlay{padding:0 0 env(safe-area-inset-bottom)}body.lobbyMode #lobbyPlate{display:none}}
+
+/* friends */
+#friendsBtn,#friendsPanel{display:none}
+body.lobbyMode #friendsBtn{display:flex;align-items:center;gap:8px;position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,2vw);z-index:6;padding:10px 16px;border-radius:12px;border:1px solid #54e6ff55;background:#0a1f33e6;color:#eafaff;font-weight:900;letter-spacing:.14em;font-size:12px;cursor:pointer;box-shadow:none}
+#friendsBadge{font-style:normal;min-width:18px;padding:1px 6px;border-radius:9px;font-size:11px;text-align:center}
+#friendsBadge:empty{display:none}
+#friendsBadge.on{background:#2fd47a;color:#032}
+#friendsBadge.req{background:#ff5a5a;color:#fff}
+body.lobbyMode #friendsPanel.open{display:block;position:fixed;top:calc(max(12px,env(safe-area-inset-top)) + 52px);right:max(12px,2vw);width:min(340px,94vw);max-height:min(66dvh,560px);overflow:auto;z-index:7;padding:14px;border-radius:16px;border:1px solid #54e6ff44;background:linear-gradient(160deg,#10314cf5,#06121ffa);box-shadow:0 20px 70px #000c;color:#eafaff}
+.fpHead{display:flex;justify-content:space-between;align-items:center;font-size:12px;letter-spacing:.24em;color:#8defff}
+#friendsPanel .fpHead button{background:none;border:0;box-shadow:none;color:#cfe6f4;font-size:22px;padding:0 6px;cursor:pointer}
+#fpClaim,#fpAdd{display:flex;gap:8px;margin-top:10px}
+#friendsPanel input{flex:1;min-width:0;padding:9px 10px;border-radius:9px;border:1px solid #54e6ff44;background:#06121f;color:#fff;font-size:12px;letter-spacing:.08em}
+#friendsPanel button{width:auto;margin:0;padding:8px 12px;font-size:11px;letter-spacing:.12em;border-radius:9px;border:1px solid #54e6ff55;background:#143a57;color:#eafaff;box-shadow:none;cursor:pointer}
+#friendsPanel button:disabled{opacity:.5;cursor:default}
+.fpRow{display:flex;align-items:center;gap:8px;padding:7px 2px;border-bottom:1px solid #ffffff12;font-size:13px}
+.fpName{flex:1;min-width:0;font-weight:800;overflow:hidden;text-overflow:ellipsis}
+.fpStat{font-size:10px;letter-spacing:.14em;color:#8ea9bb}
+.fpAct{display:flex;gap:6px}
+.fpAct button{padding:4px 9px!important}
+.fpDot{width:9px;height:9px;border-radius:50%;background:#55606b;flex:none}
+.s-online{background:#2fd47a}.s-lobby{background:#ffcf4a}.s-match{background:#ff8a3d}
+.fpSec{margin-top:12px;font-size:10px;letter-spacing:.24em;color:#ffcf7a;font-weight:900}
+.fpEmpty{margin-top:10px;font-size:12px;color:#8ea9bb;line-height:1.5}
+#fpMe{margin-top:8px;font-size:12px;color:#cfe6f4;letter-spacing:.06em}
+#fpMsg{margin-top:8px;min-height:16px;font-size:12px}

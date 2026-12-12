@@ -840,7 +840,7 @@ function mpJoin(){
  let ws;
  try{ws=new WebSocket(mpServerUrl())}catch(e){mpFail(help);return}
  MP.ws=ws;let opened=false;
- ws.onopen=()=>{opened=true;mpStatus.textContent='Connected. Joining lobby…';mpSend({t:'queue',name:mpName.value,skin:shop.equipped})};
+ ws.onopen=()=>{opened=true;mpStatus.textContent='Connected. Joining lobby…';if(SOC.user)mpSend({t:'auth',name:SOC.user,token:socToken()});mpSend({t:'queue',name:mpName.value,skin:shop.equipped})};
  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(err){return}mpHandle(m)};
  ws.onerror=()=>{};
  ws.onclose=()=>{
@@ -977,6 +977,55 @@ function updateDayNight(dt){
  if(worldTimeValue&&worldLabelTimer>=.35){worldTimeValue.textContent=daylight>.22?'DAY':'NIGHT';worldTimeValue.dataset.period=daylight>.22?'day':'night';worldLabelTimer=0;}
 }
 let fpsFrameCount=0,fpsLastSample=performance.now();
+// ---------- FRIENDS: usernames + friend list (needs server.js v3) ----------
+const fpBtn=document.querySelector('#friendsBtn'),fpBadge=document.querySelector('#friendsBadge'),fpPanel=document.querySelector('#friendsPanel'),fpClaim=document.querySelector('#fpClaim'),fpUserInput=document.querySelector('#fpUserInput'),fpClaimBtn=document.querySelector('#fpClaimBtn'),fpMe=document.querySelector('#fpMe'),fpAdd=document.querySelector('#fpAdd'),fpAddInput=document.querySelector('#fpAddInput'),fpAddBtn=document.querySelector('#fpAddBtn'),fpMsg=document.querySelector('#fpMsg'),fpList=document.querySelector('#fpList');
+const USER_RE=/^[A-Za-z0-9_.-]{3,16}$/;
+const SOC={ws:null,ok:false,user:'',data:null,retry:0,timer:0,old:false};
+try{SOC.user=localStorage.getItem('dropzoneUser')||''}catch(e){}
+function socToken(){let t='';try{t=localStorage.getItem('dropzoneToken')||''}catch(e){}if(!/^[0-9a-f]{32,64}$/.test(t)){const a=new Uint8Array(24);crypto.getRandomValues(a);t=[...a].map(b=>b.toString(16).padStart(2,'0')).join('');try{localStorage.setItem('dropzoneToken',t)}catch(e){}}return t}
+function socMsg(text,ok){fpMsg.textContent=text||'';fpMsg.style.color=ok?'#7dffb0':'#ffb36b'}
+function socConnect(){
+ if(!SOC.user||SOC.ws)return;let ws;try{ws=new WebSocket(mpServerUrl())}catch(e){return}
+ SOC.ws=ws;
+ ws.onopen=()=>ws.send(JSON.stringify({t:'auth',name:SOC.user,token:socToken(),soc:1}));
+ ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(err){return}socHandle(m)};
+ ws.onerror=()=>{};
+ ws.onclose=()=>{if(SOC.ws!==ws)return;SOC.ws=null;SOC.ok=false;SOC.data=null;socRender();clearTimeout(SOC.timer);if(SOC.user&&!SOC.old)SOC.timer=setTimeout(socConnect,Math.min(30000,3000*(++SOC.retry)))};
+}
+function socHandle(m){switch(m.t){
+ case 'hello':if((m.v|0)<3){SOC.old=true;socMsg('This game server is outdated: redeploy server.js to use friends.',false);socRender()}break;
+ case 'auth_ok':SOC.ok=true;SOC.retry=0;try{localStorage.setItem('dropzoneUser',SOC.user);localStorage.setItem('dropzoneName',SOC.user)}catch(e){}mpName.value=SOC.user;mpName.readOnly=true;lobbyPlateUpdate();socMsg('',true);socRender();break;
+ case 'auth_fail':{socMsg(m.r==='taken'?'That username is already taken.':m.r==='full'?'Too many new accounts right now. Try again later.':'Invalid username.',false);const ws=SOC.ws;SOC.ws=null;SOC.user='';SOC.ok=false;try{localStorage.removeItem('dropzoneUser')}catch(e){}mpName.readOnly=false;if(ws)try{ws.close()}catch(e){}socRender();break}
+ case 'friends':SOC.data=m;socRender();break;
+ case 'fmsg':socMsg(m.m,m.ok);break}}
+function socRender(){
+ const d=SOC.data,ok=SOC.ok;
+ fpClaim.style.display=SOC.user?'none':'flex';
+ fpMe.style.display=SOC.user?'block':'none';
+ fpMe.innerHTML=SOC.user?(ok?'SIGNED IN AS <b>'+mpEsc(SOC.user)+'</b>':'CONNECTING AS <b>'+mpEsc(SOC.user)+'</b>…'):'';
+ fpAdd.style.opacity=ok?1:.5;fpAddBtn.disabled=!ok;fpAddInput.disabled=!ok;
+ let h='';
+ if(d&&ok){
+  const sl={match:'IN MATCH',lobby:'IN LOBBY',online:'ONLINE',offline:'OFFLINE'},btn=(a,n,t,x)=>'<button data-a="'+a+'" data-n="'+mpEsc(n)+'" title="'+t+'">'+x+'</button>';
+  if(d.inc.length)h+='<div class="fpSec">REQUESTS</div>'+d.inc.map(n=>'<div class="fpRow"><span class="fpName">'+mpEsc(n)+'</span><span class="fpAct">'+btn('faccept',n,'Accept','✓')+btn('fdecline',n,'Decline','✕')+'</span></div>').join('');
+  h+='<div class="fpSec">FRIENDS · '+d.list.filter(f=>f.s!=='offline').length+' ONLINE</div>';
+  h+=d.list.length?d.list.map(f=>'<div class="fpRow"><span class="fpDot s-'+f.s+'"></span><span class="fpName">'+mpEsc(f.n)+'</span><span class="fpStat">'+sl[f.s]+'</span><span class="fpAct">'+btn('fremove',f.n,'Remove','✕')+'</span></div>').join(''):'<div class="fpEmpty">No friends yet. Add someone by username above.</div>';
+  if(d.out.length)h+='<div class="fpSec">SENT</div>'+d.out.map(n=>'<div class="fpRow"><span class="fpName">'+mpEsc(n)+'</span><span class="fpStat">PENDING</span><span class="fpAct">'+btn('fremove',n,'Cancel','✕')+'</span></div>').join('');
+ }else if(!SOC.user)h='<div class="fpEmpty">Pick a unique username so friends can find you. It is also your name in online matches.</div>';
+ fpList.innerHTML=h;
+ const online=d&&ok?d.list.filter(f=>f.s!=='offline').length:0,req=d&&ok?d.inc.length:0;
+ fpBadge.textContent=req?String(req):online?String(online):'';fpBadge.className=req?'req':online?'on':'';
+}
+function socClaimUser(){const n=fpUserInput.value.trim();if(!USER_RE.test(n)){socMsg('Use 3–16 letters, numbers, _ . or -',false);return}socMsg('',true);if(SOC.ws){const w=SOC.ws;SOC.ws=null;try{w.close()}catch(e){}}SOC.user=n;SOC.old=false;SOC.ok=false;socRender();socConnect()}
+function socAdd(){const n=fpAddInput.value.trim();if(!n||!SOC.ok||!SOC.ws)return;SOC.ws.send(JSON.stringify({t:'fadd',n}));fpAddInput.value=''}
+fpBtn.addEventListener('click',()=>fpPanel.classList.toggle('open'));
+document.querySelector('#closeFriends').addEventListener('click',()=>fpPanel.classList.remove('open'));
+fpPanel.addEventListener('keydown',e=>e.stopPropagation());
+fpClaimBtn.addEventListener('click',socClaimUser);fpUserInput.addEventListener('keydown',e=>{if(e.key==='Enter')socClaimUser()});
+fpAddBtn.addEventListener('click',socAdd);fpAddInput.addEventListener('keydown',e=>{if(e.key==='Enter')socAdd()});
+fpList.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b&&SOC.ok&&SOC.ws&&['faccept','fdecline','fremove'].includes(b.dataset.a))SOC.ws.send(JSON.stringify({t:b.dataset.a,n:b.dataset.n}))});
+socRender();if(SOC.user)socConnect();
+
 // ---------- 3D LOBBY: your fighter (with the equipped skin) on a stage behind the menu ----------
 const lobbyScene=new THREE.Scene(),lobbyCam=new THREE.PerspectiveCamera(32,innerWidth/innerHeight,.1,80);
 {const c=document.createElement('canvas');c.width=4;c.height=256;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,256);g.addColorStop(0,'#0a2a42');g.addColorStop(.55,'#0b3b57');g.addColorStop(1,'#04101c');x.fillStyle=g;x.fillRect(0,0,4,256);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;lobbyScene.background=t}
@@ -996,9 +1045,9 @@ let lobbyChar=null,lobbySkin=-1,lobbyOn=false,lobbyTime=0,lobbyDrag=0,lobbyDragg
 function lobbyPlateUpdate(){lobbyNameEl.textContent=(mpName.value||'').trim()||'YOU';lobbySkinNameEl.textContent=SKINS[shop.equipped].name}
 function lobbyRefresh(){if(lobbyChar)lobbyScene.remove(lobbyChar);lobbyChar=makeCharacter(false,shop.equipped);lobbyScene.add(lobbyChar);lobbySkin=shop.equipped;lobbyPlateUpdate()}
 function lobbyLayout(){ // landscape: fighter on the right of the menu; portrait: fighter above the menu
- const W=innerWidth,H=innerHeight,portrait=H>W;
+ const W=innerWidth,H=innerHeight,portrait=W<=650&&H>W;
  lobbyCam.aspect=W/H;lobbyCam.fov=portrait?40:32;lobbyCam.position.set(0,1.75,portrait?10.2:8.4);lobbyCam.lookAt(0,1.55,0);
- lobbyCam.clearViewOffset();if(portrait)lobbyCam.setViewOffset(W,H,0,H*.26,W,H);else lobbyCam.setViewOffset(W,H,-W*.2,0,W,H);
+ lobbyCam.clearViewOffset();if(portrait)lobbyCam.setViewOffset(W,H,0,H*.26,W,H);else lobbyCam.setViewOffset(W,H,W*.15,0,W,H);
  lobbyCam.updateProjectionMatrix();lobbyLayoutKey=W+'x'+H}
 mpName.addEventListener('input',lobbyPlateUpdate);
 overlay.addEventListener('pointerdown',e=>{if(e.target!==overlay||!lobbyOn)return;lobbyDragging=true;lobbyLastX=e.clientX;try{overlay.setPointerCapture(e.pointerId)}catch(_){}});
