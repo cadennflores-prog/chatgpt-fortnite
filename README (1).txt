@@ -34,3 +34,11 @@ Weapon update:
 - Both arms hold the weapon in a two-handed ready stance.
 - Rifle recoil, muzzle flash, moving bolt and magazine-change motion play while firing/reloading.
 - The same weapon model and animation are used by player and bots.
+
+
+PC / fullscreen performance update:
+- The renderer caps its internal pixel count on large and high-DPI displays, while the canvas still fills the full browser window.
+- Adaptive render resolution steps down if FPS remains low and recovers gradually after performance stabilizes. Gameplay simulation is not slowed down.
+- Distant bots use a lightweight character LOD model; nearby bots and the player retain the full animated character and textured rifle.
+- The camera far plane was reduced to avoid rendering unnecessary distant scene content.
+- Real-time shadows remain disabled and static scenery remains instanced for lower draw-call overhead.

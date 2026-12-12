@@ -1,15 +1,33 @@
 import * as THREE from 'three';
 
 const canvas=document.querySelector('#game');
-const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',stencil:false});
-// A lower pixel ratio and disabled real-time shadows greatly reduce GPU load.
-const MAX_PIXEL_RATIO=1.25;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,MAX_PIXEL_RATIO));renderer.setSize(innerWidth,innerHeight);
+const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',stencil:false,depth:true});
+// Fullscreen performance: limit the internal render resolution by pixel count,
+// not CSS size. This keeps 1440p/4K displays from multiplying GPU work wildly.
+const MAX_PIXEL_RATIO=1.35;
+const coarsePointer=matchMedia('(pointer: coarse)').matches;
+const MAX_RENDER_PIXELS=coarsePointer?2100000:3300000;
+let adaptiveQualityScale=1,activePixelRatio=0,lowFpsSamples=0,highFpsSamples=0;
+function targetPixelRatio(){
+ const viewportPixels=Math.max(1,innerWidth*innerHeight);
+ const budgetRatio=Math.sqrt(MAX_RENDER_PIXELS/viewportPixels);
+ const base=Math.min(window.devicePixelRatio||1,MAX_PIXEL_RATIO,budgetRatio);
+ return Math.max(.5,base*adaptiveQualityScale);
+}
+function applyRenderResolution(force=false){
+ const next=targetPixelRatio();
+ if(force||Math.abs(next-activePixelRatio)>.015){
+  activePixelRatio=next;
+  renderer.setPixelRatio(next);
+  renderer.setSize(innerWidth,innerHeight,false);
+ }
+}
+applyRenderResolution(true);
 renderer.shadowMap.enabled=false;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9ad8ec);scene.fog=new THREE.Fog(0x9ad8ec,95,195);
-const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,320);
+const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,240);
 const clock=new THREE.Clock();
 scene.add(new THREE.HemisphereLight(0xdaf3ff,0x49634d,2.15));
 const sun=new THREE.DirectionalLight(0xfff1d5,2.1);sun.position.set(-45,75,30);sun.castShadow=false;scene.add(sun);
@@ -88,7 +106,7 @@ const characterGeo={
  ridge:new THREE.BoxGeometry(.13,.28,.15),horn:new THREE.ConeGeometry(.095,.34,5),
  helmetBrim:new THREE.BoxGeometry(.68,.1,.45),helmetMohawk:new THREE.BoxGeometry(.16,.42,.15),
  helmetSide:new THREE.BoxGeometry(.16,.24,.19),helmetBand:new THREE.BoxGeometry(.78,.12,.36),
- shadow:new THREE.CircleGeometry(.82,12)
+ shadow:new THREE.CircleGeometry(.82,12),lodGun:new THREE.BoxGeometry(.2,.16,.95)
 };
 const SKINS=[
  {name:'Tidal Vanguard',suit:0x147b97,pants:0x1b2e49,armor:0x35c8d5,accent:0x9affef,gear:0x16475f,helmet:0x103c53,skin:0xc98e69},
@@ -203,9 +221,36 @@ function makeCharacter(isBot=false,skinIndex=0){
  const weapon=createRifle(p.accent);weapon.position.set(.055,1.19,-.46);torso.add(weapon);
  const muzzleFlash=weapon.userData.muzzleFlash;
  const shadow=new THREE.Mesh(characterGeo.shadow,new THREE.MeshBasicMaterial({color:0x10231b,transparent:true,opacity:.22}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.035;g.add(shadow);
+ // Bots get a lightweight distant model. At range this replaces dozens of
+ // articulated mesh draw calls with a compact silhouette while retaining the rifle.
+ let lowLodGroup=null;
+ if(isBot){
+  lowLodGroup=new THREE.Group();lowLodGroup.visible=false;g.add(lowLodGroup);
+  addMesh(lowLodGroup,characterGeo.body,suit,[0,1.3,0]);
+  addMesh(lowLodGroup,characterGeo.chest,armor,[0,1.43,-.35]);
+  addMesh(lowLodGroup,characterGeo.head,skin,[0,2.27,-.015]);
+  addMesh(lowLodGroup,characterGeo.helmet,helmet,[0,2.47,.005]);
+  const lodArms=new THREE.InstancedMesh(characterGeo.arm,suit,2),lodLegs=new THREE.InstancedMesh(characterGeo.leg,pants,2);
+  const lodTransform=new THREE.Object3D();
+  for(let i=0;i<2;i++){
+   const side=i===0?-1:1;
+   lodTransform.position.set(side*.48,1.48,-.25);lodTransform.rotation.set(-.82,0,side*-.18);lodTransform.scale.setScalar(1);lodTransform.updateMatrix();lodArms.setMatrixAt(i,lodTransform.matrix);
+   lodTransform.position.set(side*.235,.53,.015);lodTransform.rotation.set(0,0,0);lodTransform.scale.setScalar(1);lodTransform.updateMatrix();lodLegs.setMatrixAt(i,lodTransform.matrix);
+  }
+  lodArms.instanceMatrix.needsUpdate=true;lodLegs.instanceMatrix.needsUpdate=true;lowLodGroup.add(lodArms,lodLegs);
+  const lodGun=new THREE.Mesh(characterGeo.lodGun,weaponPlainSurface);lodGun.position.set(.055,1.19,-.47);lowLodGroup.add(lodGun);
+ }
  g.userData.skinName=p.name;g.userData.skinIndex=skinIndex;
+ g.userData.lodParts=lowLodGroup?{torso,legs,group:lowLodGroup}:null;g.userData.lowLod=false;
  g.userData.rig={torso,arms,legs,weapon,magazine:weapon.userData.magazine,bolt:weapon.userData.bolt,muzzleFlash,shadow,phase:Math.random()*Math.PI*2,moveBlend:0,fireKick:0,reloadBlend:0,hitReact:0};
  scene.add(g);return g;
+}
+function setBotLOD(group,useLowDetail){
+ if(!group.userData.lodParts||group.userData.lowLod===useLowDetail)return;
+ group.userData.lowLod=useLowDetail;
+ const parts=group.userData.lodParts;parts.torso.visible=!useLowDetail;
+ for(const leg of parts.legs)leg.visible=!useLowDetail;
+ parts.group.visible=useLowDetail;
 }
 const player={group:makeCharacter(false),pos:new THREE.Vector3(0,0,0),health:100,shield:50,ammo:30,maxAmmo:30,reload:0,cooldown:0,invuln:0,kills:0,moveAmount:0,aiming:false,fireAnim:0,hitReact:0};
 const bots=[];const bullets=[];const pickups=[];const bulletGeo=new THREE.SphereGeometry(.14,8,8);const bulletPlayerMat=new THREE.MeshBasicMaterial({color:0xffef78});const bulletBotMat=new THREE.MeshBasicMaterial({color:0xff7777});
@@ -369,6 +414,10 @@ function updatePlayer(dt){
 function updateBots(dt){
  for(const b of bots){
   if(!b.alive)continue;
+  const playerDistanceSq=b.pos.distanceToSquared(player.pos);
+  // Hysteresis prevents detail switching from flickering at the cutoff.
+  if(!b.group.userData.lowLod&&playerDistanceSq>58*58)setBotLOD(b.group,true);
+  else if(b.group.userData.lowLod&&playerDistanceSq<48*48)setBotLOD(b.group,false);
   // Pick the closest nearby opponent (player or another bot), so the arena
   // becomes a free-for-all instead of every rival focusing only on the player.
   b.targetHold-=dt;
@@ -390,7 +439,10 @@ function updateBots(dt){
   }
   if(motion.lengthSq()>0){motion.normalize().multiplyScalar(5.1*dt);const next=b.pos.clone().add(motion);collideWorld(next,.75);b.pos.copy(next);b.group.position.copy(b.pos)}
   if(target){const faceYaw=Math.atan2(-dir.x,-dir.z),turn=Math.atan2(Math.sin(faceYaw-b.group.rotation.y),Math.cos(faceYaw-b.group.rotation.y));b.group.rotation.y+=turn*Math.min(1,dt*9);}
-  const botRig=b.group.userData.rig;botRig.phase+=dt*(motion.lengthSq()>0?10.2:1.4);const botRun=target&&distance>22?0.45:0;animateCharacter(b.group,dt,motion.lengthSq()>0?1:0,botRun,b.fireAnim||0,0,b.strafe*.42,b.hitReact||0);b.fireAnim=Math.max(0,(b.fireAnim||0)-dt*6);b.hitReact=Math.max(0,(b.hitReact||0)-dt*4);
+  const botRig=b.group.userData.rig;botRig.phase+=dt*(motion.lengthSq()>0?10.2:1.4);const botRun=target&&distance>22?0.45:0;
+  if(!b.group.userData.lowLod)animateCharacter(b.group,dt,motion.lengthSq()>0?1:0,botRun,b.fireAnim||0,0,b.strafe*.42,b.hitReact||0);
+  else b.group.userData.lodParts.group.position.y=motion.lengthSq()>0?Math.abs(Math.sin(botRig.phase))*0.035:0;
+  b.fireAnim=Math.max(0,(b.fireAnim||0)-dt*6);b.hitReact=Math.max(0,(b.hitReact||0)-dt*4);
   b.fire-=dt;if(target&&distance<43&&b.fire<=0){fireBot(b,target);b.fire=rand(1.0,1.8)}
   if(b.hitFlash>0)b.hitFlash-=dt;
  }
@@ -409,6 +461,33 @@ function endMatch(won){gameOver=true;started=false;document.exitPointerLock?.();
 
 const fpsValueEl=document.querySelector('#fpsValue');
 let fpsFrameCount=0,fpsLastSample=performance.now();
-function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);if(started&&!paused&&!gameOver){updatePlayer(dt);updateBots(dt);updateBullets(dt);updatePickups(dt);updateZone(dt);updateCamera(dt);uiAccumulator+=dt;if(uiAccumulator>=.12){updateHUD();drawMinimap();uiAccumulator=0;}if(toastLeft>0){toastLeft-=dt;if(toastLeft<=0)toastEl.textContent=''}if(damageFlash>0){damageFlash-=dt;if(damageFlash<=0)document.querySelector('#damageflash').style.opacity='0'}if(player.health<=0)endMatch(false);else if(bots.every(b=>!b.alive))endMatch(true);}renderer.render(scene,camera);fpsFrameCount++;const fpsNow=performance.now();const fpsElapsed=fpsNow-fpsLastSample;if(fpsElapsed>=500){fpsValueEl.textContent=Math.round(fpsFrameCount*1000/fpsElapsed);fpsFrameCount=0;fpsLastSample=fpsNow;}}
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.04);
+ if(started&&!paused&&!gameOver){
+  updatePlayer(dt);updateBots(dt);updateBullets(dt);updatePickups(dt);updateZone(dt);updateCamera(dt);
+  uiAccumulator+=dt;if(uiAccumulator>=.12){updateHUD();drawMinimap();uiAccumulator=0;}
+  if(toastLeft>0){toastLeft-=dt;if(toastLeft<=0)toastEl.textContent=''}
+  if(damageFlash>0){damageFlash-=dt;if(damageFlash<=0)document.querySelector('#damageflash').style.opacity='0'}
+  if(player.health<=0)endMatch(false);else if(bots.every(b=>!b.alive))endMatch(true);
+ }
+ renderer.render(scene,camera);
+ fpsFrameCount++;
+ const fpsNow=performance.now(),fpsElapsed=fpsNow-fpsLastSample;
+ if(fpsElapsed>=1000){
+  const measuredFps=Math.round(fpsFrameCount*1000/fpsElapsed);
+  fpsValueEl.textContent=measuredFps;
+  // Adaptive render scale: step down after sustained low FPS, then recover slowly
+  // after several healthy samples. Gameplay simulation remains full-rate.
+  if(started&&!paused&&!gameOver){
+   if(measuredFps<50){lowFpsSamples++;highFpsSamples=0;if(lowFpsSamples>=2){adaptiveQualityScale=Math.max(.62,adaptiveQualityScale-.08);lowFpsSamples=0;applyRenderResolution();}}
+   else if(measuredFps>56){highFpsSamples++;lowFpsSamples=0;if(highFpsSamples>=3){adaptiveQualityScale=Math.min(1,adaptiveQualityScale+.035);highFpsSamples=0;applyRenderResolution();}}
+   else{lowFpsSamples=0;highFpsSamples=0;}
+  }
+  fpsFrameCount=0;fpsLastSample=fpsNow;
+ }
+}
 animate();
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,MAX_PIXEL_RATIO));renderer.setSize(innerWidth,innerHeight)});
+function handleViewportResize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();applyRenderResolution(true);}
+addEventListener('resize',handleViewportResize);
+document.addEventListener('fullscreenchange',handleViewportResize);
