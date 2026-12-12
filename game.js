@@ -109,40 +109,52 @@ function mergeCharacterParts(parts){
  const merged=new THREE.BufferGeometry();merged.setAttribute('position',new THREE.BufferAttribute(positions,3));merged.setAttribute('normal',new THREE.BufferAttribute(normals,3));merged.setAttribute('color',new THREE.BufferAttribute(colors,3));merged.computeBoundingSphere();return merged;
 }
 function makeCharacter(isBot=false,skinIndex=0){
- const p=SKINS[skinIndex%SKINS.length],g=new THREE.Group(),parts=[];
- const add=(geo,color,x,y,z,rx=0,ry=0,rz=0)=>parts.push({geo,color,pos:[x,y,z],rot:[rx,ry,rz]});
- // Main torso, head, helmet, face visor, armor, belt and utility pack.
- add(characterGeo.body,p.suit,0,1.3,0);add(characterGeo.head,p.skin,0,2.27,-.015);
- add(characterGeo.helmet,p.helmet,0,2.47,.005);add(characterGeo.visor,0x102b3b,0,2.28,-.315);
- add(characterGeo.chest,p.armor,0,1.43,-.405);add(characterGeo.chestStripe,p.accent,0,1.43,-.502);
- add(characterGeo.belt,p.gear,0,.89,-.005);add(characterGeo.pack,p.gear,0,1.35,.48);add(characterGeo.packDetail,p.accent,0,1.55,.666);
- // Segmented arms, shoulder plates, knees, boots and gloves.
- for(const side of [-1,1]){
-  add(characterGeo.shoulder,p.accent,side*.55,1.73,-.015);
-  add(characterGeo.arm,p.suit,side*.59,1.42,-.04,0,0,side*-.12);
-  add(characterGeo.arm,p.armor,side*.65,1.11,-.24,.28,0,side*-.18);
-  add(characterGeo.arm,0x202b36,side*.67,.91,-.32,.2,0,side*-.15);
-  add(characterGeo.leg,p.pants,side*.235,.55,.015,0,0,side*-.035);
-  add(characterGeo.knee,p.accent,side*.24,.49,-.176);
-  add(characterGeo.boot,0x17212b,side*.24,.13,-.12);
- }
- // Each skin has a different helmet treatment for a recognisable silhouette.
+ const p=SKINS[skinIndex%SKINS.length],g=new THREE.Group();
+ const standard=(color,roughness=.72,metalness=.04)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
+ const suit=standard(p.suit),pants=standard(p.pants),armor=standard(p.armor),accent=standard(p.accent),gear=standard(p.gear),helmet=standard(p.helmet),skin=standard(p.skin),dark=standard(0x202b36),bootMat=standard(0x17212b),gunMatLocal=standard(0x293747,.4,.35),visor=standard(0x102b3b,.35,.25);
+ const addMesh=(parent,geo,material,pos=[0,0,0],rot=[0,0,0])=>{
+  const mesh=new THREE.Mesh(geo,material);mesh.position.set(...pos);mesh.rotation.set(...rot);parent.add(mesh);return mesh;
+ };
+ const torso=new THREE.Group();torso.position.y=0;g.add(torso);
+ addMesh(torso,characterGeo.body,suit,[0,1.3,0]);
+ addMesh(torso,characterGeo.chest,armor,[0,1.43,-.405]);
+ addMesh(torso,characterGeo.chestStripe,accent,[0,1.43,-.502]);
+ addMesh(torso,characterGeo.belt,gear,[0,.89,-.005]);
+ addMesh(torso,characterGeo.pack,gear,[0,1.35,.48]);
+ addMesh(torso,characterGeo.packDetail,accent,[0,1.55,.666]);
+ addMesh(torso,characterGeo.head,skin,[0,2.27,-.015]);
+ addMesh(torso,characterGeo.helmet,helmet,[0,2.47,.005]);
+ addMesh(torso,characterGeo.visor,visor,[0,2.28,-.315]);
  const style=skinIndex%6;
- if(style===0)add(characterGeo.ridge,p.accent,0,2.69,-.015);
- else if(style===1){add(characterGeo.helmetBrim,p.accent,0,2.49,-.16);add(characterGeo.ridge,p.helmet,0,2.67,.02,0,0,Math.PI/2);}
- else if(style===2)add(characterGeo.helmetMohawk,p.accent,0,2.73,.015);
- else if(style===3){add(characterGeo.horn,p.accent,-.25,2.62,.02,0,0,.42);add(characterGeo.horn,p.accent,.25,2.62,.02,0,0,-.42);}
- else if(style===4)add(characterGeo.helmetBand,p.accent,0,2.43,-.12);
- else {add(characterGeo.helmetSide,p.accent,-.37,2.34,0);add(characterGeo.helmetSide,p.accent,.37,2.34,0);}
- // Pulse rifle held in front of the character.
- add(characterGeo.gun,0x293747,.67,1.48,-.74);
- add(characterGeo.gunGrip,0x293747,.67,1.31,-.45);
- add(characterGeo.gunSight,0xffd451,.67,1.61,-.70);
- const model=new THREE.Mesh(mergeCharacterParts(parts),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.72,metalness:.04}));g.add(model);
+ if(style===0)addMesh(torso,characterGeo.ridge,accent,[0,2.69,-.015]);
+ else if(style===1){addMesh(torso,characterGeo.helmetBrim,accent,[0,2.49,-.16]);addMesh(torso,characterGeo.ridge,helmet,[0,2.67,.02],[0,0,Math.PI/2]);}
+ else if(style===2)addMesh(torso,characterGeo.helmetMohawk,accent,[0,2.73,.015]);
+ else if(style===3){addMesh(torso,characterGeo.horn,accent,[-.25,2.62,.02],[0,0,.42]);addMesh(torso,characterGeo.horn,accent,[.25,2.62,.02],[0,0,-.42]);}
+ else if(style===4)addMesh(torso,characterGeo.helmetBand,accent,[0,2.43,-.12]);
+ else {addMesh(torso,characterGeo.helmetSide,accent,[-.37,2.34,0]);addMesh(torso,characterGeo.helmetSide,accent,[.37,2.34,0]);}
+ const arms=[],legs=[];
+ for(const side of [-1,1]){
+  const arm=new THREE.Group();arm.position.set(side*.55,1.73,-.03);torso.add(arm);arms.push(arm);
+  addMesh(arm,characterGeo.shoulder,accent,[0,0,0]);
+  addMesh(arm,characterGeo.arm,suit,[side*.035,-.31,-.035],[0,0,side*-.12]);
+  addMesh(arm,characterGeo.arm,armor,[side*.08,-.59,-.22],[.28,0,side*-.18]);
+  addMesh(arm,characterGeo.arm,dark,[side*.08,-.78,-.29],[.2,0,side*-.15]);
+  const leg=new THREE.Group();leg.position.set(side*.235,.82,.015);g.add(leg);legs.push(leg);
+  addMesh(leg,characterGeo.leg,pants,[0,-.29,.015]);
+  addMesh(leg,characterGeo.knee,accent,[0,-.33,-.176]);
+  addMesh(leg,characterGeo.boot,bootMat,[0,-.68,-.12]);
+ }
+ // The rifle is attached to the right hand so it follows the arm while aiming/reloading.
+ const weapon=new THREE.Group();weapon.position.set(.12,-.56,-.47);arms[1].add(weapon);
+ addMesh(weapon,characterGeo.gun,gunMatLocal,[0,0,-.12]);
+ addMesh(weapon,characterGeo.gunGrip,gunMatLocal,[0,-.17,.17]);
+ addMesh(weapon,characterGeo.gunSight,accent,[0,.13,-.08]);
  const shadow=new THREE.Mesh(characterGeo.shadow,new THREE.MeshBasicMaterial({color:0x10231b,transparent:true,opacity:.22}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.035;g.add(shadow);
- g.userData.skinName=p.name;g.userData.skinIndex=skinIndex;scene.add(g);return g;
+ g.userData.skinName=p.name;g.userData.skinIndex=skinIndex;
+ g.userData.rig={torso,arms,legs,weapon,phase:Math.random()*Math.PI*2,moveBlend:0,fireKick:0,reloadBlend:0};
+ scene.add(g);return g;
 }
-const player={group:makeCharacter(false),pos:new THREE.Vector3(0,0,0),health:100,shield:50,ammo:30,maxAmmo:30,reload:0,cooldown:0,dash:0,dashCooldown:0,invuln:0,kills:0};
+const player={group:makeCharacter(false),pos:new THREE.Vector3(0,0,0),health:100,shield:50,ammo:30,maxAmmo:30,reload:0,cooldown:0,dash:0,dashCooldown:0,invuln:0,kills:0,moveAmount:0,aiming:false,fireAnim:0};
 const bots=[];const bullets=[];const pickups=[];const bulletGeo=new THREE.SphereGeometry(.14,8,8);const bulletPlayerMat=new THREE.MeshBasicMaterial({color:0xffef78});const bulletBotMat=new THREE.MeshBasicMaterial({color:0xff7777});
 const pickupGeo=new THREE.BoxGeometry(.85,.85,.85),pickupBandGeo=new THREE.BoxGeometry(.92,.16,.92);
 const pickupMats={health:new THREE.MeshStandardMaterial({color:0x35e884,emissive:0x0d6b35,emissiveIntensity:.35,roughness:.45}),shield:new THREE.MeshStandardMaterial({color:0x45c9ff,emissive:0x064e78,emissiveIntensity:.4,roughness:.4}),ammo:new THREE.MeshStandardMaterial({color:0xffd451,emissive:0x795000,emissiveIntensity:.3,roughness:.45}),band:new THREE.MeshBasicMaterial({color:0xeafaff})};
@@ -222,14 +234,35 @@ function firePlayer(){
  const origin=player.pos.clone().add(muzzleOffset);
  const dir=aimPoint.sub(origin).normalize();
  addBullet(origin,dir,'player',27);
- player.ammo--;player.cooldown=.115;
+ player.ammo--;player.cooldown=.115;player.fireAnim=.85;
 }
 function fireBot(bot){const origin=bot.pos.clone().add(new THREE.Vector3(0,1.45,0));const target=player.pos.clone().add(new THREE.Vector3(rand(-.8,.8),1.15+rand(-.25,.25),rand(-.8,.8)));addBullet(origin,target.sub(origin).normalize(),'bot',8);}
 function applyDamage(target,amount){let rest=amount;if(target.shield>0){const used=Math.min(target.shield,rest);target.shield-=used;rest-=used}target.health-=rest;if(target===player){damageFlash=.35;document.querySelector('#damageflash').style.opacity='.9';} }
 function collideWorld(pos,radius){for(const o of nearbyObstacles(pos.x,pos.z)){const dx=pos.x-o.x,dz=pos.z-o.z,d2=dx*dx+dz*dz,min=radius+o.r;if(d2<min*min&&d2>.001){const d=Math.sqrt(d2);pos.x=o.x+dx/d*min;pos.z=o.z+dz/d*min}}const edge=106,d=Math.hypot(pos.x,pos.z);if(d>edge){pos.x=pos.x/d*edge;pos.z=pos.z/d*edge}}
 function damageBot(bot,amount){let rest=amount;if(bot.shield>0){const u=Math.min(bot.shield,rest);bot.shield-=u;rest-=u}bot.health-=rest;bot.hitFlash=.12;if(bot.health<=0&&bot.alive){bot.alive=false;scene.remove(bot.group);player.kills++;if(Math.random()<.7)makePickup(Math.random()<.55?'shield':'ammo',bot.pos.x,bot.pos.z);showToast('ELIMINATION!');}}
-function updatePlayer(dt){let forward=new THREE.Vector3(Math.sin(camYaw),0,-Math.cos(camYaw));let right=new THREE.Vector3(Math.cos(camYaw),0,Math.sin(camYaw));let move=new THREE.Vector3();if(keys.w)move.add(forward);if(keys.s)move.sub(forward);if(keys.d)move.add(right);if(keys.a)move.sub(right);if(move.lengthSq()>0)move.normalize();let speed=keys.shift?17:11.5;if(player.dash>0){speed=37;player.dash=Math.max(0,player.dash-dt)}const next=player.pos.clone().addScaledVector(move,speed*dt);collideWorld(next,.8);player.pos.copy(next);player.group.position.copy(player.pos);if(move.lengthSq()>.01)player.group.rotation.y=Math.atan2(-move.x,-move.z);else player.group.rotation.y=-camYaw;if(player.cooldown>0)player.cooldown-=dt;if(player.invuln>0)player.invuln-=dt;if(player.dashCooldown>0)player.dashCooldown-=dt;if(player.reload>0){player.reload-=dt;if(player.reload<=0){player.ammo=player.maxAmmo;showToast('RELOADED')}}if(fireHeld)firePlayer();}
-function updateBots(dt){for(const b of bots){if(!b.alive)continue;const delta=player.pos.clone().sub(b.pos);const distance=delta.length();const dir=delta.normalize();let motion=new THREE.Vector3();if(distance>17)motion.add(dir);else if(distance<9)motion.sub(dir);const side=new THREE.Vector3(-dir.z,0,dir.x).multiplyScalar(b.strafe*.36);motion.add(side);if(distance>44){b.wander+=dt*.5;motion.set(Math.sin(b.wander),0,Math.cos(b.wander)).multiplyScalar(.45)}if(motion.lengthSq()>0){motion.normalize().multiplyScalar(5.1*dt);const next=b.pos.clone().add(motion);collideWorld(next,.75);b.pos.copy(next);b.group.position.copy(b.pos)}b.group.rotation.y=Math.atan2(-dir.x,-dir.z);b.fire-=dt;if(distance<44&&b.fire<=0){fireBot(b);b.fire=rand(.85,1.55)}if(b.hitFlash>0)b.hitFlash-=dt;}}
+function animateCharacter(group,dt,moveAmount,runFactor=0,fireKick=0,reloadBlend=0){
+ const rig=group.userData.rig;if(!rig)return;
+ const moving=THREE.MathUtils.clamp(moveAmount,0,1);
+ rig.moveBlend=THREE.MathUtils.damp(rig.moveBlend,moving,10,dt);
+ rig.fireKick=Math.max(0,rig.fireKick-dt*5.5);
+ const phase=rig.phase;
+ const stride=Math.sin(phase)*rig.moveBlend;
+ const bounce=Math.abs(Math.cos(phase*2))*.055*rig.moveBlend;
+ rig.torso.position.y=bounce;
+ rig.torso.rotation.x=THREE.MathUtils.damp(rig.torso.rotation.x,-.035*runFactor*rig.moveBlend,8,dt);
+ rig.legs[0].rotation.x=stride*.78;
+ rig.legs[1].rotation.x=-stride*.78;
+ rig.legs[0].rotation.z=THREE.MathUtils.damp(rig.legs[0].rotation.z,0,9,dt);
+ rig.legs[1].rotation.z=THREE.MathUtils.damp(rig.legs[1].rotation.z,0,9,dt);
+ rig.arms[0].rotation.x=THREE.MathUtils.damp(rig.arms[0].rotation.x,-.22*rig.moveBlend+Math.max(0,-stride)*.16,9,dt);
+ rig.arms[1].rotation.x=THREE.MathUtils.damp(rig.arms[1].rotation.x,-.5-.12*rig.moveBlend-rig.fireKick*.55,10,dt);
+ rig.arms[0].rotation.z=THREE.MathUtils.damp(rig.arms[0].rotation.z,.08,9,dt);
+ rig.arms[1].rotation.z=THREE.MathUtils.damp(rig.arms[1].rotation.z,-.12,9,dt);
+ rig.weapon.position.y=-.56+Math.sin(reloadBlend*Math.PI)*.16;
+ rig.weapon.rotation.x=-rig.fireKick*.28;
+}
+function updatePlayer(dt){let forward=new THREE.Vector3(Math.sin(camYaw),0,-Math.cos(camYaw));let right=new THREE.Vector3(Math.cos(camYaw),0,Math.sin(camYaw));let move=new THREE.Vector3();if(keys.w)move.add(forward);if(keys.s)move.sub(forward);if(keys.d)move.add(right);if(keys.a)move.sub(right);if(move.lengthSq()>0)move.normalize();let speed=keys.shift?17:11.5;if(player.dash>0){speed=37;player.dash=Math.max(0,player.dash-dt)}const next=player.pos.clone().addScaledVector(move,speed*dt);collideWorld(next,.8);player.pos.copy(next);player.group.position.copy(player.pos);if(move.lengthSq()>.01)player.group.rotation.y=Math.atan2(-move.x,-move.z);else player.group.rotation.y=-camYaw;const moving=move.lengthSq()>.01;const runFactor=keys.shift?1:0;const rig=player.group.userData.rig;rig.phase+=dt*(keys.shift?13:9);animateCharacter(player.group,dt,moving?1:0,runFactor,player.fireAnim||0,player.reload>0?THREE.MathUtils.clamp(1-player.reload/1.25,0,1):0);player.fireAnim=Math.max(0,(player.fireAnim||0)-dt*6);if(player.cooldown>0)player.cooldown-=dt;if(player.invuln>0)player.invuln-=dt;if(player.dashCooldown>0)player.dashCooldown-=dt;if(player.reload>0){player.reload-=dt;if(player.reload<=0){player.ammo=player.maxAmmo;showToast('RELOADED')}}if(fireHeld)firePlayer();}
+function updateBots(dt){for(const b of bots){if(!b.alive)continue;const delta=player.pos.clone().sub(b.pos);const distance=delta.length();const dir=delta.normalize();let motion=new THREE.Vector3();if(distance>17)motion.add(dir);else if(distance<9)motion.sub(dir);const side=new THREE.Vector3(-dir.z,0,dir.x).multiplyScalar(b.strafe*.36);motion.add(side);if(distance>44){b.wander+=dt*.5;motion.set(Math.sin(b.wander),0,Math.cos(b.wander)).multiplyScalar(.45)}if(motion.lengthSq()>0){motion.normalize().multiplyScalar(5.1*dt);const next=b.pos.clone().add(motion);collideWorld(next,.75);b.pos.copy(next);b.group.position.copy(b.pos)}b.group.rotation.y=Math.atan2(-dir.x,-dir.z);const botRig=b.group.userData.rig;botRig.phase+=dt*(motion.lengthSq()>0?8.5:1.2);animateCharacter(b.group,dt,motion.lengthSq()>0?1:0,0,0,0);b.fire-=dt;if(distance<44&&b.fire<=0){fireBot(b);b.fire=rand(.85,1.55)}if(b.hitFlash>0)b.hitFlash-=dt;}}
 function updateBullets(dt){for(let i=bullets.length-1;i>=0;i--){const q=bullets[i];q.mesh.position.addScaledVector(q.vel,dt);q.life-=dt;const p=q.mesh.position;let remove=q.life<=0||Math.abs(p.x)>112||Math.abs(p.z)>112;
  if(!remove&&p.y<5.5){for(const o of nearbyObstacles(p.x,p.z)){const dx=p.x-o.x,dz=p.z-o.z,rr=o.r*.78;if(dx*dx+dz*dz<rr*rr){remove=true;break}}}
  if(!remove&&q.owner==='player'){for(const b of bots){if(!b.alive)continue;const dx=p.x-b.pos.x,dy=p.y-(b.pos.y+1.35),dz=p.z-b.pos.z;if(dx*dx+dy*dy+dz*dz<1.32){damageBot(b,q.damage);remove=true;break}}}
