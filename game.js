@@ -15,9 +15,9 @@ const BULLET_WORLD_LIMIT=PLAYABLE_EDGE+12;
 const ZONE_START_RADIUS=94*MAP_SCALE;
 const ZONE_END_RADIUS=17*MAP_SCALE;
 const MINIMAP_WORLD_SCALE=138/PLAYABLE_EDGE;
-// Fullscreen performance: limit the internal render resolution by pixel count,
-// not CSS size. This keeps 1440p/4K displays from multiplying GPU work wildly.
-const MAX_PIXEL_RATIO=1.25;
+// Cap high-DPI rendering at 1.5x while retaining the adaptive pixel budget below.
+// This prevents 4K/Retina displays from forcing excessive GPU work.
+const MAX_PIXEL_RATIO=1.5;
 const coarsePointer=matchMedia('(pointer: coarse)').matches;
 let performanceMode=true;
 try{const savedPerformance=localStorage.getItem('dropzonePerformanceMode');if(savedPerformance!==null)performanceMode=savedPerformance==='true'}catch(e){}
@@ -72,6 +72,8 @@ function chunkRoot(x,z,isDetail=false){
  if(!root){root=new THREE.Group();root.name=(isDetail?'Detail chunk ':'World chunk ')+key;root.userData.chunkX=cx;root.userData.chunkZ=cz;map.set(key,root);(isDetail?worldDetails:scene).add(root)}
  return root;
 }
+// Static scenery is consolidated into one InstancedMesh per geometry/material/chunk.
+// This is safer than flattening unlike materials or shadow classes into merged meshes.
 function addChunkedInstances(geometry,material,matrices,isDetail=false){
  const buckets=new Map();
  for(const matrix of matrices){const e=matrix.elements,cx=chunkCoord(e[12]),cz=chunkCoord(e[14]),key=cx+','+cz;let bucket=buckets.get(key);if(!bucket){bucket={x:e[12],z:e[14],matrices:[]};buckets.set(key,bucket)}bucket.matrices.push(matrix)}
@@ -380,8 +382,12 @@ player.group.traverse(o=>{
 });
 playerRig.shadow.castShadow=false;playerRig.shadow.receiveShadow=false;
 const BOT_COUNT=48; // 48 AI rivals plus the human player: 49 combatants total.
-const bots=[];const bullets=[];const pickups=[];
+const bots=[];const pickups=[];
 const bulletGeo=new THREE.SphereGeometry(.14,6,6),MAX_ACTIVE_BULLETS=192;
+// Fixed-capacity projectile pool: active bullets occupy [0, activeBulletCount).
+// Expired bullets are swapped with the final active slot and immediately reused.
+const bullets=Array.from({length:MAX_ACTIVE_BULLETS},()=>({position:new THREE.Vector3(),vel:new THREE.Vector3(),owner:'bot',shooter:null,damage:0,life:0}));
+let activeBulletCount=0;
 const bulletBatch=new THREE.InstancedMesh(bulletGeo,new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false}),MAX_ACTIVE_BULLETS);
 bulletBatch.count=0;bulletBatch.frustumCulled=false;bulletBatch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 bulletBatch.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(MAX_ACTIVE_BULLETS*3),3);bulletBatch.instanceColor.setUsage(THREE.DynamicDrawUsage);scene.add(bulletBatch);
@@ -561,27 +567,27 @@ applyChunkDistance(false);
 
 const cameraForwardScratch=new THREE.Vector3();
 function cameraForward(){return cameraForwardScratch.set(Math.sin(camYaw)*Math.cos(camPitch),Math.sin(camPitch),-Math.cos(camYaw)*Math.cos(camPitch)).normalize()}
-function addBullet(origin,direction,owner,damage,shooter=null){if(bullets.length>=MAX_ACTIVE_BULLETS)return;bullets.push({position:origin.clone(),vel:direction.clone().normalize().multiplyScalar(owner==='player'?57:31),owner,shooter,damage,life:owner==='player'?1.45:2.7});bulletBatch.count=bullets.length;}
+function addBullet(origin,direction,owner,damage,shooter=null){if(activeBulletCount>=MAX_ACTIVE_BULLETS)return;const q=bullets[activeBulletCount++];q.position.copy(origin);q.vel.copy(direction).normalize().multiplyScalar(owner==='player'?57:31);q.owner=owner;q.shooter=shooter;q.damage=damage;q.life=owner==='player'?1.45:2.7;bulletBatch.count=activeBulletCount;}
+const playerAimDirScratch=new THREE.Vector3(),playerAimPointScratch=new THREE.Vector3(),playerMuzzleScratch=new THREE.Vector3(),playerBulletDirScratch=new THREE.Vector3(),playerAimOffsetScratch=new THREE.Vector3();
 function firePlayer(){
  if(player.cooldown>0||player.reload>0)return;
  if(player.ammo<=0){reloadWeapon();return}
  // Aim through the exact center of the camera view (where the crosshair sits).
  // The camera is offset behind and above the player, so using camYaw/camPitch
  // directly caused shots to follow a slightly different angle and fly high.
- const viewDir=camera.getWorldDirection(new THREE.Vector3());
- const aimPoint=camera.position.clone().addScaledVector(viewDir,60);
- // Approximate the muzzle position: slightly forward and to the right of the player.
- const muzzleOffset=new THREE.Vector3(
-  Math.sin(camYaw)*1.1+Math.cos(camYaw)*.45,
-  1.52,
-  -Math.cos(camYaw)*1.1+Math.sin(camYaw)*.45
- );
- const origin=player.pos.clone().add(muzzleOffset);
- const dir=aimPoint.sub(origin).normalize();
+ const viewDir=camera.getWorldDirection(playerAimDirScratch);
+ const aimPoint=playerAimPointScratch.copy(camera.position).addScaledVector(viewDir,60);
+ // Reuse the muzzle and aim vectors; no per-shot Vector3 allocations.
+ const origin=playerMuzzleScratch.copy(player.pos).add(playerAimOffsetScratch.set(
+  Math.sin(camYaw)*1.1+Math.cos(camYaw)*.45,1.52,-Math.cos(camYaw)*1.1+Math.sin(camYaw)*.45
+ ));
+ const dir=playerBulletDirScratch.copy(aimPoint).sub(origin).normalize();
  addBullet(origin,dir,'player',27);
  player.ammo--;player.cooldown=.115;player.fireAnim=1;
 }
-function fireBot(bot,target){bot.fireAnim=1;const origin=bot.pos.clone().add(new THREE.Vector3(0,1.45,0));const targetPos=target===player?player.pos.clone().add(new THREE.Vector3(0,1.2,0)):target.pos.clone().add(new THREE.Vector3(0,1.35,0));targetPos.add(new THREE.Vector3(rand(-.7,.7),rand(-.2,.2),rand(-.7,.7)));addBullet(origin,targetPos.sub(origin).normalize(),'bot',10,bot);}
+const botShotOriginScratch=new THREE.Vector3(),botShotTargetScratch=new THREE.Vector3(),botShotDirectionScratch=new THREE.Vector3();
+function fireBot(bot,target){bot.fireAnim=1;const origin=botShotOriginScratch.copy(bot.pos).add(botShotHeightScratch.set(0,1.45,0));const targetPos=botShotTargetScratch.copy(target.pos).add(botShotTargetHeightScratch.set(0,target===player?1.2:1.35,0));targetPos.add(botShotSpreadScratch.set(rand(-.7,.7),rand(-.2,.2),rand(-.7,.7)));addBullet(origin,botShotDirectionScratch.copy(targetPos).sub(origin).normalize(),'bot',10,bot);}
+const botShotHeightScratch=new THREE.Vector3(),botShotTargetHeightScratch=new THREE.Vector3(),botShotSpreadScratch=new THREE.Vector3();
 function applyDamage(target,amount){let rest=amount;if(target.shield>0){const used=Math.min(target.shield,rest);target.shield-=used;rest-=used}target.health-=rest;if(target===player){player.hitReact=.7;damageFlash=.35;document.querySelector('#damageflash').style.opacity='.9';} }
 function collideWorld(pos,radius){for(const o of nearbyObstacles(pos.x,pos.z)){const dx=pos.x-o.x,dz=pos.z-o.z,d2=dx*dx+dz*dz,min=radius+o.r;if(d2<min*min&&d2>.001){const d=Math.sqrt(d2);pos.x=o.x+dx/d*min;pos.z=o.z+dz/d*min}}const edge=PLAYABLE_EDGE,d=Math.hypot(pos.x,pos.z);if(d>edge){pos.x=pos.x/d*edge;pos.z=pos.z/d*edge}}
 function damageBot(bot,amount,byPlayer=false){let rest=amount;if(bot.shield>0){const u=Math.min(bot.shield,rest);bot.shield-=u;rest-=u}bot.health-=rest;bot.hitFlash=.12;bot.hitReact=.6;if(bot.health<=0&&bot.alive){bot.alive=false;scene.remove(bot.group);if(byPlayer){player.kills++;showToast('ELIMINATION!')}if(Math.random()<.7)makePickup(Math.random()<.55?'shield':'ammo',bot.pos.x,bot.pos.z);}}
@@ -692,13 +698,13 @@ const BOT_GRID_CELL=12,botBuckets=new Map();
 function botBucketKey(x,z){return x+','+z}
 function rebuildBotGrid(){for(const bucket of botBuckets.values())bucket.length=0;for(const b of bots){if(!b.alive)continue;const gx=Math.floor(b.pos.x/BOT_GRID_CELL),gz=Math.floor(b.pos.z/BOT_GRID_CELL),key=botBucketKey(gx,gz);let bucket=botBuckets.get(key);if(!bucket){bucket=[];botBuckets.set(key,bucket)}bucket.push(b)}}
 function bulletHitsBot(q,p,playerShot){const cx=Math.floor(p.x/BOT_GRID_CELL),cz=Math.floor(p.z/BOT_GRID_CELL);for(let ix=-1;ix<=1;ix++)for(let iz=-1;iz<=1;iz++){const bucket=botBuckets.get(botBucketKey(cx+ix,cz+iz));if(!bucket)continue;for(const b of bucket){if(!b.alive||b===q.shooter)continue;const dx=p.x-b.pos.x,dy=p.y-(b.pos.y+1.35),dz=p.z-b.pos.z;if(dx*dx+dy*dy+dz*dz<1.32){damageBot(b,q.damage,playerShot);return true}}}return false}
-function updateBullets(dt){for(let i=bullets.length-1;i>=0;i--){const q=bullets[i];q.position.addScaledVector(q.vel,dt);q.life-=dt;const p=q.position;let remove=q.life<=0||Math.abs(p.x)>BULLET_WORLD_LIMIT||Math.abs(p.z)>BULLET_WORLD_LIMIT;
+function updateBullets(dt){for(let i=activeBulletCount-1;i>=0;i--){const q=bullets[i];q.position.addScaledVector(q.vel,dt);q.life-=dt;const p=q.position;let remove=q.life<=0||Math.abs(p.x)>BULLET_WORLD_LIMIT||Math.abs(p.z)>BULLET_WORLD_LIMIT;
  if(!remove&&p.y<5.5){for(const o of nearbyObstacles(p.x,p.z)){const dx=p.x-o.x,dz=p.z-o.z,rr=o.r*.78;if(dx*dx+dz*dz<rr*rr){remove=true;break}}}
  if(!remove&&bulletHitsBot(q,p,q.owner==='player'))remove=true;
  if(!remove&&q.owner==='bot'){const dx=p.x-player.pos.x,dy=p.y-(player.pos.y+1.3),dz=p.z-player.pos.z;if(dx*dx+dy*dy+dz*dz<1.1025){if(player.invuln<=0){applyDamage(player,q.damage);player.invuln=.12}remove=true}}
- if(remove)bullets.splice(i,1)}
- for(let i=0;i<bullets.length;i++){const q=bullets[i];bulletDummy.position.copy(q.position);bulletDummy.scale.setScalar(1);bulletDummy.updateMatrix();bulletBatch.setMatrixAt(i,bulletDummy.matrix);bulletBatch.setColorAt(i,q.owner==='player'?bulletPlayerColor:bulletBotColor)}
- bulletBatch.count=bullets.length;bulletBatch.instanceMatrix.needsUpdate=true;if(bulletBatch.instanceColor)bulletBatch.instanceColor.needsUpdate=true;
+ if(remove){const last=--activeBulletCount;if(i!==last){const swap=bullets[last];bullets[last]=q;bullets[i]=swap;}}}
+ for(let i=0;i<activeBulletCount;i++){const q=bullets[i];bulletDummy.position.copy(q.position);bulletDummy.scale.setScalar(1);bulletDummy.updateMatrix();bulletBatch.setMatrixAt(i,bulletDummy.matrix);bulletBatch.setColorAt(i,q.owner==='player'?bulletPlayerColor:bulletBotColor)}
+ bulletBatch.count=activeBulletCount;bulletBatch.instanceMatrix.needsUpdate=true;if(bulletBatch.instanceColor)bulletBatch.instanceColor.needsUpdate=true;
 }
 function updatePickups(dt){const now=performance.now()*.002;for(const p of pickups){if(p.taken)continue;p.group.rotation.y+=dt*1.2;p.group.position.y=.72+Math.sin(now+p.x)*.12;if(Math.hypot(p.x-player.pos.x,p.z-player.pos.z)<1.7){p.taken=true;scene.remove(p.group);if(p.type==='health'){player.health=Math.min(100,player.health+28);showToast('HEALTH +28')}else if(p.type==='shield'){player.shield=Math.min(100,player.shield+28);showToast('SHIELD +28')}else{player.ammo=Math.min(player.maxAmmo,player.ammo+12);showToast('AMMO +12')}}}}
 function updateZone(dt){zone.elapsed+=dt;const progress=THREE.MathUtils.clamp((zone.elapsed-12)/zone.duration,0,1);const r=zone.startRadius-(zone.startRadius-zone.minRadius)*progress;setZoneRadius(r);if(Math.hypot(player.pos.x-zone.x,player.pos.z-zone.z)>zone.radius){zone.nextDamage-=dt;if(zone.nextDamage<=0){applyDamage(player,6);zone.nextDamage=1}}else zone.nextDamage=0;for(const b of bots){if(b.alive&&Math.hypot(b.pos.x,b.pos.z)>zone.radius&&Math.random()<dt*.65){b.health-=4;if(b.health<=0){b.alive=false;scene.remove(b.group);player.kills++}}}}

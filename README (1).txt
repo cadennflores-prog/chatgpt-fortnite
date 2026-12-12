@@ -115,3 +115,9 @@ DAY / NIGHT CYCLE UPDATE
 - Daylight shadow maps are refreshed on a short interval rather than every rendered frame.
 - Only major scenery/building batches cast shadows; small details, grass, bushes, crates, barrels and bullets remain shadow-free. The ground and nearby characters can receive shadows. Only the local player casts a dynamic character shadow; bots receive shadows but do not each add a separate shadow pass.
 - Added a DAY/NIGHT indicator to the HUD. The cycle advances during active gameplay and pauses while the match is paused or in menus.
+
+Performance refactor (projectile pooling):
+- Projectiles now use a fixed 192-object pool with swap-removal instead of allocating and splicing projectile objects during combat.
+- Reusable THREE.Vector3 scratch instances are used for player and bot firing calculations.
+- Static repeated scenery remains consolidated as InstancedMesh batches grouped by geometry, material, and world chunk. This preserves material, shadow, and culling behavior rather than merging incompatible meshes.
+- Projectile speeds, damage, lifetimes, collision checks, and the active projectile limit are unchanged.
