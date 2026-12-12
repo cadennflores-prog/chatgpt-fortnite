@@ -20,6 +20,11 @@ FPS counter: A live frames-per-second display appears at the top center of the H
 Character animation update:
 - Articulated arms and legs with smooth idle/run blending.
 - Sprint lean and running bounce.
-- Weapon follows the right arm and reacts to shots.
-- Bots use the same procedural locomotion animation.
+- Weapon follows the right arm with muzzle flashes, recoil, and a timed reload motion.
+- Idle breathing, smooth turning, side-to-side lean, foot lift, sprint gait, and damage flinch.
+- Bots use the same procedural locomotion, aiming, firing, and hit-reaction animations.
+
+Controls:
+- PC: WASD move, mouse look, left click fire, Shift sprint, R reload. Jumping has been removed.
+- Mobile: left joystick move, drag right side to look, FIRE, RUN, and RELOAD touch buttons.
 

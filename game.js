@@ -149,12 +149,13 @@ function makeCharacter(isBot=false,skinIndex=0){
  addMesh(weapon,characterGeo.gun,gunMatLocal,[0,0,-.12]);
  addMesh(weapon,characterGeo.gunGrip,gunMatLocal,[0,-.17,.17]);
  addMesh(weapon,characterGeo.gunSight,accent,[0,.13,-.08]);
+ const muzzleFlash=new THREE.Mesh(new THREE.SphereGeometry(.13,6,5),new THREE.MeshBasicMaterial({color:0xffe28a,transparent:true,opacity:0}));muzzleFlash.position.set(0,0,-.67);weapon.add(muzzleFlash);
  const shadow=new THREE.Mesh(characterGeo.shadow,new THREE.MeshBasicMaterial({color:0x10231b,transparent:true,opacity:.22}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.035;g.add(shadow);
  g.userData.skinName=p.name;g.userData.skinIndex=skinIndex;
- g.userData.rig={torso,arms,legs,weapon,phase:Math.random()*Math.PI*2,moveBlend:0,fireKick:0,reloadBlend:0};
+ g.userData.rig={torso,arms,legs,weapon,muzzleFlash,shadow,phase:Math.random()*Math.PI*2,moveBlend:0,fireKick:0,reloadBlend:0,hitReact:0};
  scene.add(g);return g;
 }
-const player={group:makeCharacter(false),pos:new THREE.Vector3(0,0,0),health:100,shield:50,ammo:30,maxAmmo:30,reload:0,cooldown:0,jumpY:0,jumpVelocity:0,invuln:0,kills:0,moveAmount:0,aiming:false,fireAnim:0};
+const player={group:makeCharacter(false),pos:new THREE.Vector3(0,0,0),health:100,shield:50,ammo:30,maxAmmo:30,reload:0,cooldown:0,invuln:0,kills:0,moveAmount:0,aiming:false,fireAnim:0,hitReact:0};
 const bots=[];const bullets=[];const pickups=[];const bulletGeo=new THREE.SphereGeometry(.14,8,8);const bulletPlayerMat=new THREE.MeshBasicMaterial({color:0xffef78});const bulletBotMat=new THREE.MeshBasicMaterial({color:0xff7777});
 const pickupGeo=new THREE.BoxGeometry(.85,.85,.85),pickupBandGeo=new THREE.BoxGeometry(.92,.16,.92);
 const pickupMats={health:new THREE.MeshStandardMaterial({color:0x35e884,emissive:0x0d6b35,emissiveIntensity:.35,roughness:.45}),shield:new THREE.MeshStandardMaterial({color:0x45c9ff,emissive:0x064e78,emissiveIntensity:.4,roughness:.4}),ammo:new THREE.MeshStandardMaterial({color:0xffd451,emissive:0x795000,emissiveIntensity:.3,roughness:.45}),band:new THREE.MeshBasicMaterial({color:0xeafaff})};
@@ -183,7 +184,7 @@ function requestMouseLook(){
   if(result&&typeof result.catch==='function')result.catch(()=>showToast('CLICK THE ARENA TO ENABLE MOUSE LOOK'));
  }catch(err){showToast('CLICK THE ARENA TO ENABLE MOUSE LOOK')}
 }
-function chooseMode(isMobile){mobileMode=isMobile;pcModeBtn.classList.toggle('selected',!isMobile);mobileModeBtn.classList.toggle('selected',isMobile);startBtn.style.display='inline-block';document.querySelector('#modePicker').style.display='none';controlGuide.innerHTML=isMobile?'<div><b>LEFT STICK</b> — Move</div><div><b>DRAG RIGHT SIDE</b> — Look / aim</div><div><b>FIRE</b> — Shoot</div><div><b>JUMP</b> — Jump</div><div><b>RUN</b> — Sprint</div><div><b>RELOAD</b> — Reload</div>':'<div><b>W A S D</b> — Move</div><div><b>MOUSE</b> — Look around / aim</div><div><b>LEFT CLICK</b> — Fire</div><div><b>SHIFT</b> — Sprint</div><div><b>SPACE</b> — Jump</div><div><b>R</b> — Reload</div>';document.querySelector('#modeFoot').textContent=isMobile?'Touch controls enabled · Rotate your device for the best view':'Keyboard and mouse controls enabled';}
+function chooseMode(isMobile){mobileMode=isMobile;pcModeBtn.classList.toggle('selected',!isMobile);mobileModeBtn.classList.toggle('selected',isMobile);startBtn.style.display='inline-block';document.querySelector('#modePicker').style.display='none';controlGuide.innerHTML=isMobile?'<div><b>LEFT STICK</b> — Move</div><div><b>DRAG RIGHT SIDE</b> — Look / aim</div><div><b>FIRE</b> — Shoot</div><div><b>RUN</b> — Sprint</div><div><b>RELOAD</b> — Reload</div>':'<div><b>W A S D</b> — Move</div><div><b>MOUSE</b> — Look around / aim</div><div><b>LEFT CLICK</b> — Fire</div><div><b>SHIFT</b> — Sprint</div><div><b>R</b> — Reload</div>';document.querySelector('#modeFoot').textContent=isMobile?'Touch controls enabled · Rotate your device for the best view':'Keyboard and mouse controls enabled';}
 pcModeBtn.addEventListener('click',()=>chooseMode(false));mobileModeBtn.addEventListener('click',()=>chooseMode(true));
 function startMatch(){if(gameOver){location.reload();return;}started=true;gameOver=false;paused=false;overlay.style.display='none';document.querySelector('#mobileControls').style.display=mobileMode?'block':'none';if(mobileMode){showToast('GOOD LUCK — SURVIVE THE DROP');}else{showToast('MOVE YOUR MOUSE TO LOOK — CLICK THE ARENA IF NEEDED');requestMouseLook();}}
 startBtn.addEventListener('click',startMatch);
@@ -206,9 +207,8 @@ document.addEventListener('mousemove',e=>{
   camPitch=THREE.MathUtils.clamp(camPitch-e.movementY*sensitivity,-.3,.78);
  }
 });
-document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k===' '&&started&&!paused&&!gameOver){e.preventDefault();if(!keys[' ']&&player.jumpY<=0.001){player.jumpVelocity=10.5;}}keys[k]=true;if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();if(k==='r')reloadWeapon();});
+document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=true;if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();if(k==='r')reloadWeapon();});
 document.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
-function jumpPlayer(){if(started&&!paused&&!gameOver&&player.jumpY<=.001)player.jumpVelocity=10.5;}
 const stickBase=document.querySelector('#stickBase'),stickKnob=document.querySelector('#stickKnob');let stickId=null;
 stickBase.addEventListener('pointerdown',e=>{if(!mobileMode)return;stickId=e.pointerId;stickBase.setPointerCapture(stickId);moveStick(e);});
 stickBase.addEventListener('pointermove',e=>{if(e.pointerId===stickId)moveStick(e);});
@@ -220,12 +220,12 @@ lookSurface.addEventListener('pointermove',e=>{if(!mobileMode||e.pointerId!==loo
 function endLook(e){if(e.pointerId===lookPointer)lookPointer=null;}lookSurface.addEventListener('pointerup',endLook);lookSurface.addEventListener('pointercancel',endLook);
 const holdButton=(id,down,up=()=>{})=>{const el=document.querySelector(id);el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);down();});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,up));};
 holdButton('#fireTouch',()=>fireHeld=true,()=>fireHeld=false);holdButton('#sprintTouch',()=>keys.shift=true,()=>keys.shift=false);
-document.querySelector('#jumpTouch').addEventListener('pointerdown',e=>{e.preventDefault();jumpPlayer();});document.querySelector('#reloadTouch').addEventListener('pointerdown',e=>{e.preventDefault();reloadWeapon();});
+document.querySelector('#reloadTouch').addEventListener('pointerdown',e=>{e.preventDefault();reloadWeapon();});
 document.addEventListener('mousedown',e=>{if(e.button===0&&mouseLocked)fireHeld=true});document.addEventListener('mouseup',e=>{if(e.button===0)fireHeld=false});
 function reloadWeapon(){if(player.reload<=0&&player.ammo<player.maxAmmo){player.reload=1.25;showToast('RELOADING…')}}
 
 // Spawn the rival bots around the outer ring.
-for(let i=0;i<20;i++){let a=(i/20)*Math.PI*2+rand(-.16,.16),r=rand(48,86),x=Math.sin(a)*r,z=Math.cos(a)*r;const group=makeCharacter(true,i+1);group.position.set(x,0,z);bots.push({group,pos:new THREE.Vector3(x,0,z),health:70,shield:rand(0,25),alive:true,fire:rand(.5,2.4),strafe:Math.random()<.5?-1:1,wander:rand(0,6.28),hitFlash:0,target:null,targetHold:0});}
+for(let i=0;i<20;i++){let a=(i/20)*Math.PI*2+rand(-.16,.16),r=rand(48,86),x=Math.sin(a)*r,z=Math.cos(a)*r;const group=makeCharacter(true,i+1);group.position.set(x,0,z);bots.push({group,pos:new THREE.Vector3(x,0,z),health:70,shield:rand(0,25),alive:true,fire:rand(.5,2.4),strafe:Math.random()<.5?-1:1,wander:rand(0,6.28),hitFlash:0,hitReact:0,fireAnim:0,target:null,targetHold:0});}
 
 function cameraForward(){return new THREE.Vector3(Math.sin(camYaw)*Math.cos(camPitch),Math.sin(camPitch),-Math.cos(camYaw)*Math.cos(camPitch)).normalize()}
 function addBullet(origin,direction,owner,damage,shooter=null){const mesh=new THREE.Mesh(bulletGeo,owner==='player'?bulletPlayerMat:bulletBotMat);mesh.position.copy(origin);scene.add(mesh);bullets.push({mesh,vel:direction.clone().normalize().multiplyScalar(owner==='player'?57:31),owner,shooter,damage,life:owner==='player'?1.45:2.7});}
@@ -240,40 +240,76 @@ function firePlayer(){
  // Approximate the muzzle position: slightly forward and to the right of the player.
  const muzzleOffset=new THREE.Vector3(
   Math.sin(camYaw)*1.1+Math.cos(camYaw)*.45,
-  1.52+player.jumpY,
+  1.52,
   -Math.cos(camYaw)*1.1+Math.sin(camYaw)*.45
  );
  const origin=player.pos.clone().add(muzzleOffset);
  const dir=aimPoint.sub(origin).normalize();
  addBullet(origin,dir,'player',27);
- player.ammo--;player.cooldown=.115;player.fireAnim=.85;
+ player.ammo--;player.cooldown=.115;player.fireAnim=1;
 }
-function fireBot(bot,target){const origin=bot.pos.clone().add(new THREE.Vector3(0,1.45,0));const targetPos=target===player?player.pos.clone().add(new THREE.Vector3(0,1.2,0)):target.pos.clone().add(new THREE.Vector3(0,1.35,0));targetPos.add(new THREE.Vector3(rand(-.7,.7),rand(-.2,.2),rand(-.7,.7)));addBullet(origin,targetPos.sub(origin).normalize(),'bot',10,bot);}
-function applyDamage(target,amount){let rest=amount;if(target.shield>0){const used=Math.min(target.shield,rest);target.shield-=used;rest-=used}target.health-=rest;if(target===player){damageFlash=.35;document.querySelector('#damageflash').style.opacity='.9';} }
+function fireBot(bot,target){bot.fireAnim=1;const origin=bot.pos.clone().add(new THREE.Vector3(0,1.45,0));const targetPos=target===player?player.pos.clone().add(new THREE.Vector3(0,1.2,0)):target.pos.clone().add(new THREE.Vector3(0,1.35,0));targetPos.add(new THREE.Vector3(rand(-.7,.7),rand(-.2,.2),rand(-.7,.7)));addBullet(origin,targetPos.sub(origin).normalize(),'bot',10,bot);}
+function applyDamage(target,amount){let rest=amount;if(target.shield>0){const used=Math.min(target.shield,rest);target.shield-=used;rest-=used}target.health-=rest;if(target===player){player.hitReact=.7;damageFlash=.35;document.querySelector('#damageflash').style.opacity='.9';} }
 function collideWorld(pos,radius){for(const o of nearbyObstacles(pos.x,pos.z)){const dx=pos.x-o.x,dz=pos.z-o.z,d2=dx*dx+dz*dz,min=radius+o.r;if(d2<min*min&&d2>.001){const d=Math.sqrt(d2);pos.x=o.x+dx/d*min;pos.z=o.z+dz/d*min}}const edge=106,d=Math.hypot(pos.x,pos.z);if(d>edge){pos.x=pos.x/d*edge;pos.z=pos.z/d*edge}}
-function damageBot(bot,amount,byPlayer=false){let rest=amount;if(bot.shield>0){const u=Math.min(bot.shield,rest);bot.shield-=u;rest-=u}bot.health-=rest;bot.hitFlash=.12;if(bot.health<=0&&bot.alive){bot.alive=false;scene.remove(bot.group);if(byPlayer){player.kills++;showToast('ELIMINATION!')}if(Math.random()<.7)makePickup(Math.random()<.55?'shield':'ammo',bot.pos.x,bot.pos.z);}}
-function animateCharacter(group,dt,moveAmount,runFactor=0,fireKick=0,reloadBlend=0){
+function damageBot(bot,amount,byPlayer=false){let rest=amount;if(bot.shield>0){const u=Math.min(bot.shield,rest);bot.shield-=u;rest-=u}bot.health-=rest;bot.hitFlash=.12;bot.hitReact=.6;if(bot.health<=0&&bot.alive){bot.alive=false;scene.remove(bot.group);if(byPlayer){player.kills++;showToast('ELIMINATION!')}if(Math.random()<.7)makePickup(Math.random()<.55?'shield':'ammo',bot.pos.x,bot.pos.z);}}
+function animateCharacter(group,dt,moveAmount,runFactor=0,fireKick=0,reloadBlend=0,strafe=0,hitReact=0){
  const rig=group.userData.rig;if(!rig)return;
  const moving=THREE.MathUtils.clamp(moveAmount,0,1);
- rig.moveBlend=THREE.MathUtils.damp(rig.moveBlend,moving,10,dt);
- rig.fireKick=Math.max(0,rig.fireKick-dt*5.5);
- const phase=rig.phase;
- const stride=Math.sin(phase)*rig.moveBlend;
- const bounce=Math.abs(Math.cos(phase*2))*.055*rig.moveBlend;
- rig.torso.position.y=bounce;
- rig.torso.rotation.x=THREE.MathUtils.damp(rig.torso.rotation.x,-.035*runFactor*rig.moveBlend,8,dt);
- rig.legs[0].rotation.x=stride*.78;
- rig.legs[1].rotation.x=-stride*.78;
- rig.legs[0].rotation.z=THREE.MathUtils.damp(rig.legs[0].rotation.z,0,9,dt);
- rig.legs[1].rotation.z=THREE.MathUtils.damp(rig.legs[1].rotation.z,0,9,dt);
- rig.arms[0].rotation.x=THREE.MathUtils.damp(rig.arms[0].rotation.x,-.22*rig.moveBlend+Math.max(0,-stride)*.16,9,dt);
- rig.arms[1].rotation.x=THREE.MathUtils.damp(rig.arms[1].rotation.x,-.5-.12*rig.moveBlend-rig.fireKick*.55,10,dt);
- rig.arms[0].rotation.z=THREE.MathUtils.damp(rig.arms[0].rotation.z,.08,9,dt);
- rig.arms[1].rotation.z=THREE.MathUtils.damp(rig.arms[1].rotation.z,-.12,9,dt);
- rig.weapon.position.y=-.56+Math.sin(reloadBlend*Math.PI)*.16;
- rig.weapon.rotation.x=-rig.fireKick*.28;
+ rig.moveBlend=THREE.MathUtils.damp(rig.moveBlend,moving,11,dt);
+ rig.fireKick=Math.max(Math.max(0,rig.fireKick-dt*7.5),fireKick||0);
+ rig.reloadBlend=THREE.MathUtils.damp(rig.reloadBlend,reloadBlend,10,dt);
+ rig.hitReact=Math.max(Math.max(0,rig.hitReact-dt*3.8),hitReact||0);
+ const phase=rig.phase,blend=rig.moveBlend,run=THREE.MathUtils.clamp(runFactor,0,1);
+ const stride=Math.sin(phase)*blend;
+ const lift=Math.max(0,Math.cos(phase*2));
+ const bounce=lift*.065*blend*(.7+run*.45);
+ const breathing=Math.sin(phase*.52)*.018*(1-blend);
+ // Subtle body weight shift, breathing, sprint lean and banking while strafing.
+ rig.torso.position.y=bounce+breathing;
+ rig.torso.rotation.x=THREE.MathUtils.damp(rig.torso.rotation.x,-.045*blend-.085*run*blend+Math.sin(phase*.5)*.012*(1-blend),9,dt);
+ rig.torso.rotation.z=THREE.MathUtils.damp(rig.torso.rotation.z,-THREE.MathUtils.clamp(strafe,-1,1)*.12*blend+Math.sin(phase)*.025*blend,10,dt);
+ // Alternating stride, slight knee lift and foot roll make the gait read more clearly.
+ rig.legs[0].rotation.x=stride*(.78+run*.18)+lift*.12*blend;
+ rig.legs[1].rotation.x=-stride*(.78+run*.18)+(1-lift)*.12*blend;
+ rig.legs[0].rotation.z=THREE.MathUtils.damp(rig.legs[0].rotation.z,-.025*blend,9,dt);
+ rig.legs[1].rotation.z=THREE.MathUtils.damp(rig.legs[1].rotation.z,.025*blend,9,dt);
+ // Support arm swings naturally; weapon arm stays shouldered and reacts to firing/reload.
+ rig.arms[0].rotation.x=THREE.MathUtils.damp(rig.arms[0].rotation.x,-.2*blend+Math.max(0,-stride)*(.2+run*.08)-rig.reloadBlend*.35,10,dt);
+ rig.arms[1].rotation.x=THREE.MathUtils.damp(rig.arms[1].rotation.x,-.5-.1*blend-.08*run-rig.fireKick*.72+rig.reloadBlend*.42+rig.hitReact*.18,11,dt);
+ rig.arms[0].rotation.z=THREE.MathUtils.damp(rig.arms[0].rotation.z,.08+stride*.07,9,dt);
+ rig.arms[1].rotation.z=THREE.MathUtils.damp(rig.arms[1].rotation.z,-.12-rig.reloadBlend*.22-rig.hitReact*.16,10,dt);
+ // Reload lowers and tilts the rifle; tiny idle sway keeps the weapon from looking frozen.
+ rig.weapon.position.y=-.56+Math.sin(rig.reloadBlend*Math.PI)*.22;
+ rig.weapon.rotation.x=-rig.fireKick*.34+rig.reloadBlend*.18+Math.sin(phase*.5)*.012;
+ rig.weapon.rotation.z=rig.reloadBlend*.38;
+ rig.muzzleFlash.visible=rig.fireKick>.08;
+ rig.muzzleFlash.material.opacity=rig.muzzleFlash.visible?Math.min(1,rig.fireKick*1.7):0;
+ const flashScale=.55+rig.fireKick*.9;rig.muzzleFlash.scale.setScalar(flashScale);
+ if(rig.shadow){rig.shadow.scale.set(1+blend*.08,1+blend*.08,1);rig.shadow.material.opacity=.22-blend*.035;}
+ group.position.y=bounce*.35;
 }
-function updatePlayer(dt){let forward=new THREE.Vector3(Math.sin(camYaw),0,-Math.cos(camYaw));let right=new THREE.Vector3(Math.cos(camYaw),0,Math.sin(camYaw));let move=new THREE.Vector3();if(mobileMode){move.addScaledVector(forward,-touchMove.y);move.addScaledVector(right,touchMove.x);}else{if(keys.w)move.add(forward);if(keys.s)move.sub(forward);if(keys.d)move.add(right);if(keys.a)move.sub(right);}if(move.lengthSq()>1)move.normalize();let speed=keys.shift?17:11.5;const next=player.pos.clone().addScaledVector(move,speed*dt);collideWorld(next,.8);player.pos.copy(next);player.jumpVelocity-=24*dt;player.jumpY=Math.max(0,player.jumpY+player.jumpVelocity*dt);if(player.jumpY===0)player.jumpVelocity=0;player.group.position.set(player.pos.x,player.jumpY,player.pos.z);if(move.lengthSq()>.01)player.group.rotation.y=Math.atan2(-move.x,-move.z);else player.group.rotation.y=-camYaw;const moving=move.lengthSq()>.01;const runFactor=keys.shift?1:0;const rig=player.group.userData.rig;rig.phase+=dt*(keys.shift?13:9);animateCharacter(player.group,dt,moving?1:0,runFactor,player.fireAnim||0,player.reload>0?THREE.MathUtils.clamp(1-player.reload/1.25,0,1):0);player.fireAnim=Math.max(0,(player.fireAnim||0)-dt*6);if(player.cooldown>0)player.cooldown-=dt;if(player.invuln>0)player.invuln-=dt;if(player.reload>0){player.reload-=dt;if(player.reload<=0){player.ammo=player.maxAmmo;showToast('RELOADED')}}if(fireHeld)firePlayer();}
+function updatePlayer(dt){
+ let forward=new THREE.Vector3(Math.sin(camYaw),0,-Math.cos(camYaw));
+ let right=new THREE.Vector3(Math.cos(camYaw),0,Math.sin(camYaw));
+ let move=new THREE.Vector3();
+ if(mobileMode){move.addScaledVector(forward,-touchMove.y);move.addScaledVector(right,touchMove.x);}
+ else{if(keys.w)move.add(forward);if(keys.s)move.sub(forward);if(keys.d)move.add(right);if(keys.a)move.sub(right);}
+ if(move.lengthSq()>1)move.normalize();
+ const sprinting=!!keys.shift,speed=sprinting?17:11.5;
+ const next=player.pos.clone().addScaledVector(move,speed*dt);collideWorld(next,.8);player.pos.copy(next);
+ player.group.position.set(player.pos.x,0,player.pos.z);
+ const moving=move.lengthSq()>.01;
+ const targetYaw=moving?Math.atan2(-move.x,-move.z):-camYaw;
+ const angleDelta=Math.atan2(Math.sin(targetYaw-player.group.rotation.y),Math.cos(targetYaw-player.group.rotation.y));
+ player.group.rotation.y+=angleDelta*Math.min(1,dt*13);
+ const lateral=THREE.MathUtils.clamp(move.dot(right),-1,1);
+ const rig=player.group.userData.rig;rig.phase+=dt*(sprinting?15.5:10.5);
+ animateCharacter(player.group,dt,moving?1:0,sprinting?1:0,player.fireAnim||0,player.reload>0?THREE.MathUtils.clamp(1-player.reload/1.25,0,1):0,lateral,player.hitReact||0);
+ player.fireAnim=Math.max(0,(player.fireAnim||0)-dt*6);player.hitReact=Math.max(0,(player.hitReact||0)-dt*4);
+ if(player.cooldown>0)player.cooldown-=dt;if(player.invuln>0)player.invuln-=dt;
+ if(player.reload>0){player.reload-=dt;if(player.reload<=0){player.ammo=player.maxAmmo;showToast('RELOADED')}}
+ if(fireHeld)firePlayer();
+}
 function updateBots(dt){
  for(const b of bots){
   if(!b.alive)continue;
@@ -297,8 +333,8 @@ function updateBots(dt){
    b.wander+=dt*.5;motion.set(Math.sin(b.wander),0,Math.cos(b.wander)).multiplyScalar(.5);
   }
   if(motion.lengthSq()>0){motion.normalize().multiplyScalar(5.1*dt);const next=b.pos.clone().add(motion);collideWorld(next,.75);b.pos.copy(next);b.group.position.copy(b.pos)}
-  if(target)b.group.rotation.y=Math.atan2(-dir.x,-dir.z);
-  const botRig=b.group.userData.rig;botRig.phase+=dt*(motion.lengthSq()>0?8.5:1.2);animateCharacter(b.group,dt,motion.lengthSq()>0?1:0,0,0,0);
+  if(target){const faceYaw=Math.atan2(-dir.x,-dir.z),turn=Math.atan2(Math.sin(faceYaw-b.group.rotation.y),Math.cos(faceYaw-b.group.rotation.y));b.group.rotation.y+=turn*Math.min(1,dt*9);}
+  const botRig=b.group.userData.rig;botRig.phase+=dt*(motion.lengthSq()>0?10.2:1.4);const botRun=target&&distance>22?0.45:0;animateCharacter(b.group,dt,motion.lengthSq()>0?1:0,botRun,b.fireAnim||0,0,b.strafe*.42,b.hitReact||0);b.fireAnim=Math.max(0,(b.fireAnim||0)-dt*6);b.hitReact=Math.max(0,(b.hitReact||0)-dt*4);
   b.fire-=dt;if(target&&distance<43&&b.fire<=0){fireBot(b,target);b.fire=rand(1.0,1.8)}
   if(b.hitFlash>0)b.hitFlash-=dt;
  }
@@ -310,7 +346,7 @@ function updateBullets(dt){for(let i=bullets.length-1;i>=0;i--){const q=bullets[
  if(remove){scene.remove(q.mesh);bullets.splice(i,1)}}}
 function updatePickups(dt){const now=performance.now()*.002;for(const p of pickups){if(p.taken)continue;p.group.rotation.y+=dt*1.2;p.group.position.y=.72+Math.sin(now+p.x)*.12;if(Math.hypot(p.x-player.pos.x,p.z-player.pos.z)<1.7){p.taken=true;scene.remove(p.group);if(p.type==='health'){player.health=Math.min(100,player.health+28);showToast('HEALTH +28')}else if(p.type==='shield'){player.shield=Math.min(100,player.shield+28);showToast('SHIELD +28')}else{player.ammo=Math.min(player.maxAmmo,player.ammo+12);showToast('AMMO +12')}}}}
 function updateZone(dt){zone.elapsed+=dt;const progress=THREE.MathUtils.clamp((zone.elapsed-12)/zone.duration,0,1);const r=94-(94-zone.minRadius)*progress;setZoneRadius(r);if(Math.hypot(player.pos.x-zone.x,player.pos.z-zone.z)>zone.radius){zone.nextDamage-=dt;if(zone.nextDamage<=0){applyDamage(player,6);zone.nextDamage=1}}else zone.nextDamage=0;for(const b of bots){if(b.alive&&Math.hypot(b.pos.x,b.pos.z)>zone.radius&&Math.random()<dt*.65){b.health-=4;if(b.health<=0){b.alive=false;scene.remove(b.group);player.kills++}}}}
-function updateCamera(dt){const forward=new THREE.Vector3(Math.sin(camYaw),0,-Math.cos(camYaw));const desired=player.pos.clone().addScaledVector(forward,-8.5).add(new THREE.Vector3(0,3.9+player.jumpY*.8,0));camera.position.lerp(desired,1-Math.exp(-dt*7));const target=player.pos.clone().add(new THREE.Vector3(0,1.55+player.jumpY,0)).add(cameraForward().multiplyScalar(12));camera.lookAt(target);}
+function updateCamera(dt){const forward=new THREE.Vector3(Math.sin(camYaw),0,-Math.cos(camYaw));const desired=player.pos.clone().addScaledVector(forward,-8.5).add(new THREE.Vector3(0,3.9,0));camera.position.lerp(desired,1-Math.exp(-dt*7));const target=player.pos.clone().add(new THREE.Vector3(0,1.55,0)).add(cameraForward().multiplyScalar(12));camera.lookAt(target);}
 function updateHUD(){hud.hp.textContent=Math.max(0,Math.ceil(player.health));hud.shield.textContent=Math.max(0,Math.ceil(player.shield));hud.hpBar.style.width=THREE.MathUtils.clamp(player.health,0,100)+'%';hud.shieldBar.style.width=THREE.MathUtils.clamp(player.shield,0,100)+'%';hud.ammo.textContent=player.ammo;hud.kills.textContent=player.kills;let alive=1;for(const b of bots)if(b.alive)alive++;hud.remaining.textContent=alive;hud.zone.textContent=Math.hypot(player.pos.x,player.pos.z)>zone.radius?'⚠ OUTSIDE STORM':'SAFE ZONE';}
 function drawMinimap(){const c=mctx,w=304,h=304,scale=2.68;c.clearRect(0,0,w,h);c.fillStyle='#0b1e2b';c.fillRect(0,0,w,h);c.strokeStyle='#70e8ff';c.lineWidth=3;c.beginPath();c.arc(152,152,zone.radius*scale,0,Math.PI*2);c.stroke();c.fillStyle='#ff7777';for(const b of bots)if(b.alive){c.beginPath();c.arc(152+b.pos.x*scale,152+b.pos.z*scale,3.4,0,Math.PI*2);c.fill()}c.fillStyle='#fff';c.beginPath();c.arc(152+player.pos.x*scale,152+player.pos.z*scale,5,0,Math.PI*2);c.fill();}
 function endMatch(won){gameOver=true;started=false;document.exitPointerLock?.();overlay.style.display='grid';document.querySelector('.eyebrow').textContent=won?'CHAMPION':'MATCH OVER';document.querySelector('h1').innerHTML=won?'VICTORY<br><span>ROYALE</span>':'GAME<br><span>OVER</span>';subtitle.innerHTML=(won?'You survived the drop and cleared the arena.':'The arena got the better of you this time.')+'<br><b>Eliminations: '+player.kills+'</b>';startBtn.textContent='PLAY AGAIN';}
