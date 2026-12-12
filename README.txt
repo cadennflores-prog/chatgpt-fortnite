@@ -194,3 +194,15 @@ FRIENDS FIX UPDATE (server.js v4 - redeploy server.js AND game.js/index.html/sty
   10 seconds, and the page reconnects by itself if it hears nothing for 30 seconds or when you return to the tab / the network comes back.
 - Old users.json files (keyed by username) are converted automatically on first start.
 - Fixed a console error right after signing in (settings text read the friend list before it arrived).
+
+
+SAVING FIX UPDATE (redeploy server.js AND game.js together)
+- If the online database (Upstash) is unreachable when the server starts (common right after a free host wakes up), the server now keeps
+  retrying in the background (every 20 s, REMOTE_RETRY_MS). When it connects, accounts made in the meantime are MERGED with the stored ones
+  and saved; nothing is overwritten. Before, remote saving stayed off until the next restart, so friends looked saved but were lost later.
+- UPSTASH_REDIS_REST_URL must be the https:// "REST URL" (not the redis:// one); a wrong value is reported in the server log.
+- Open  https://YOUR-SERVER/health  to see "storage": "remote" (saved in the database), "file" (server disk only: lost on free-host restarts)
+  or "remote-down" (database configured but unreachable), plus the number of accounts.
+- The Friends panel shows the same storage status under your name, and warns "NEW ACCOUNT" if the server no longer knew your account
+  (server lost its data, or this browser lost its saved login: clearing site data, private window, or opening the game from a different address).
+  Your #TAG should be the same every time you open the game; if it changes you are on a different account.

@@ -983,7 +983,7 @@ const renameInput=document.querySelector('#renameInput'),renameBtn=document.quer
 const USER_RE=/^[A-Za-z0-9_.-]{3,16}$/;
 // last = time of the newest message from the server. The server re-sends the friend list every ~10 s, so silence for
 // 30 s means the connection died without the browser noticing (sleep, Wi-Fi change, proxy timeout): we reconnect.
-const SOC={ws:null,ok:false,user:'',tag:'',data:null,pick:null,raw:'',last:0,retry:0,timer:0,old:false};
+const SOC={ws:null,ok:false,user:'',tag:'',store:'',data:null,pick:null,raw:'',last:0,retry:0,timer:0,old:false};
 const SOC_STALE_MS=30000;
 try{SOC.user=localStorage.getItem('dropzoneUser')||''}catch(e){}
 function socToken(){let t='';try{t=localStorage.getItem('dropzoneToken')||''}catch(e){}if(!/^[0-9a-f]{32,64}$/.test(t)){const a=new Uint8Array(24);crypto.getRandomValues(a);t=[...a].map(b=>b.toString(16).padStart(2,'0')).join('');try{localStorage.setItem('dropzoneToken',t)}catch(e){}}return t}
@@ -1008,17 +1008,24 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)socRevive(
 addEventListener('online',socRevive);
 function socHandle(m){switch(m.t){
  case 'hello':if((m.v|0)<4){SOC.old=true;socDrop();socMsg('This game server is outdated: redeploy server.js to use friends.',false);socRender()}break;
- case 'auth_ok':SOC.ok=true;SOC.retry=0;SOC.user=m.name||SOC.user;SOC.tag=m.tag||'';try{localStorage.setItem('dropzoneUser',SOC.user);localStorage.setItem('dropzoneName',SOC.user)}catch(e){}mpName.value=SOC.user;mpName.readOnly=true;lobbyPlateUpdate();socMsg('',true);socRender();break;
+ case 'auth_ok':{SOC.ok=true;SOC.retry=0;SOC.user=m.name||SOC.user;SOC.tag=m.tag||'';SOC.store=m.store||'';let seen=false;try{seen=localStorage.getItem('dropzoneSeen')==='1';localStorage.setItem('dropzoneSeen','1');localStorage.setItem('dropzoneUser',SOC.user);localStorage.setItem('dropzoneName',SOC.user)}catch(e){}mpName.value=SOC.user;mpName.readOnly=true;lobbyPlateUpdate();
+  // a brand-new account for a browser that was signed in before: the server forgot the old one (or this browser lost its login token)
+  if(m.fresh&&seen)socMsg('NEW ACCOUNT #'+SOC.tag+': the server no longer had your old account, so your friends were reset. Either the server lost its saved data (see the storage line above) or this browser lost its saved login.',false);else socMsg('',true);
+  socRender();break}
  case 'auth_fail':{socMsg(m.r==='full'?'Too many new accounts right now. Try again later.':'Invalid username.',false);socDrop();SOC.user='';SOC.tag='';SOC.data=null;SOC.pick=null;try{localStorage.removeItem('dropzoneUser')}catch(e){}mpName.readOnly=false;socRender();break}
  case 'friends':SOC.data=m;socRender();break;
  case 'fpick':SOC.pick=m;socMsg('',true);socRender();break;
  case 'rename_res':renameMsg.textContent=m.m||'';renameMsg.style.color=m.ok?'#7dffb0':'#ffb36b';if(m.ok){SOC.user=m.name;try{localStorage.setItem('dropzoneUser',m.name);localStorage.setItem('dropzoneName',m.name)}catch(e){}mpName.value=m.name;lobbyPlateUpdate();renameInput.value='';socRender()}break;
  case 'fmsg':socMsg(m.m,m.ok);break}}
+function socStoreLine(){ // where the server keeps friend lists: tells the player right away if saving is only temporary
+ const t={remote:['#7dffb0','Saving: friends are stored in the online database.'],file:['#ffcf7a','Saving: friends are stored on the server disk only. On free hosts that disk is wiped when the server restarts or sleeps, which resets friends.'],'remote-down':['#ffb36b','Saving: the online database is unreachable, so friends are only stored temporarily. The server keeps retrying.']}[SOC.store];
+ return t?'<div class="fpHint" style="color:'+t[0]+'">'+t[1]+'</div>':'';
+}
 function socRender(){
  const d=SOC.data,ok=SOC.ok;
  fpClaim.style.display=SOC.user?'none':'flex';
  fpMe.style.display=SOC.user?'block':'none';
- fpMe.innerHTML=SOC.user?(ok?'SIGNED IN AS <b>'+mpEsc(SOC.user)+'</b>'+(SOC.tag?'<i class="fpTag">#'+mpEsc(SOC.tag)+'</i>':'')+'<div class="fpHint">Other players may use the same name. Your #TAG tells you apart: friends can add you as '+mpEsc(SOC.user)+'#'+mpEsc(SOC.tag)+'.</div>':'CONNECTING AS <b>'+mpEsc(SOC.user)+'</b>…'):'';
+ fpMe.innerHTML=SOC.user?(ok?'SIGNED IN AS <b>'+mpEsc(SOC.user)+'</b>'+(SOC.tag?'<i class="fpTag">#'+mpEsc(SOC.tag)+'</i>':'')+'<div class="fpHint">Other players may use the same name. Your #TAG tells you apart: friends can add you as '+mpEsc(SOC.user)+'#'+mpEsc(SOC.tag)+'.</div>'+socStoreLine():'CONNECTING AS <b>'+mpEsc(SOC.user)+'</b>…'):'';
  fpAdd.style.opacity=ok?1:.5;fpAddBtn.disabled=!ok;fpAddInput.disabled=!ok;
  const sl={match:'IN MATCH',lobby:'IN LOBBY',online:'ONLINE',offline:'OFFLINE'};
  const who=p=>mpEsc(p.n)+'<i class="fpTag">#'+mpEsc(p.g)+'</i>',btn=(a,id,t,x)=>'<button data-a="'+a+'" data-id="'+mpEsc(id)+'" title="'+t+'">'+x+'</button>';

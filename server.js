@@ -62,7 +62,7 @@ const server = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0];
   if (url === '/health') {
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, connected: connections.size, lobby: lobby.size, matches: matches.size }));
+    res.end(JSON.stringify({ ok: true, connected: connections.size, lobby: lobby.size, matches: matches.size, accounts: users.size, storage: storageMode() }));
     return;
   }
   const file = STATIC[url];
@@ -236,18 +236,52 @@ async function remoteCmd(args) { // Upstash Redis REST API: POST the command as 
   if (j.error) throw new Error(j.error);
   return j.result;
 }
-async function loadRemote() {
-  if (!REMOTE_URL || !REMOTE_TOKEN) return;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      const res = await remoteCmd(['GET', REMOTE_KEY]);
-      if (res) { loadData(JSON.parse(res)); console.log(`Loaded ${users.size} accounts from the remote database`); }
-      else if (users.size) await remoteCmd(['SET', REMOTE_KEY, snapshot()]); // first run with a remote database: seed it
-      remoteReady = true; return;
-    } catch (e) { console.error(`Remote database read failed (attempt ${attempt}/3): ${e.message}`); await new Promise(r => setTimeout(r, 1500)); }
+const REMOTE_RETRY_MS = Number(process.env.REMOTE_RETRY_MS) || 20000;
+// Adds accounts that exist only in the remote copy and restores their friend links. Used when the remote database
+// comes back after an outage: nothing created in the meantime is lost and nothing remote is overwritten blindly.
+function mergeData(d) {
+  if (!d || d.v !== 2 || !d.users) return 0;
+  let added = 0;
+  for (const [id, u] of Object.entries(d.users)) {
+    if (!u || typeof u.name !== 'string' || typeof u.th !== 'string' || byToken.has(u.th) || usedIds.has(id)) continue;
+    const acc = { id, name: u.name, th: u.th, friends: new Set(), inc: new Set(), out: new Set(), changes: Array.isArray(u.changes) ? u.changes.filter(Number.isFinite) : [] };
+    usedIds.add(id); users.set(id, acc); byToken.set(acc.th, id); indexName(acc); added++;
   }
-  console.error('WARNING: remote database unavailable. Accounts are NOT being saved remotely until the server restarts.');
+  for (const [id, u] of Object.entries(d.users)) {
+    const acc = users.get(id);
+    if (!acc || !u || acc.th !== u.th) continue;
+    for (const [key, set] of [['friends', acc.friends], ['inc', acc.inc], ['out', acc.out]]) for (const x of Array.isArray(u[key]) ? u[key] : []) if (users.has(x)) set.add(x);
+  }
+  return added;
 }
+async function syncRemote(initial) {
+  const res = await remoteCmd(['GET', REMOTE_KEY]);
+  let write = false;
+  if (res) {
+    const d = JSON.parse(res); // a corrupt value throws here: we never overwrite what we cannot read
+    if (initial) { loadData(d); console.log(`Loaded ${users.size} accounts from the remote database`); }
+    else { console.log(`Remote database reachable again: merged ${mergeData(d)} accounts from it`); write = true; }
+  } else write = users.size > 0; // empty remote database: seed it with what we have
+  if (write) await remoteCmd(['SET', REMOTE_KEY, snapshot()]);
+  remoteReady = true;
+}
+async function loadRemote() {
+  if (!REMOTE_URL && !REMOTE_TOKEN) return;
+  if (!/^https?:\/\//i.test(REMOTE_URL) || !REMOTE_TOKEN) {
+    console.error('Remote storage is OFF: set BOTH UPSTASH_REDIS_REST_URL (must start with https:// - the "REST URL", not the redis:// one) and UPSTASH_REDIS_REST_TOKEN.');
+    return;
+  }
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try { await syncRemote(true); return; }
+    catch (e) { console.error(`Remote database read failed (attempt ${attempt}/3): ${e.message}`); await new Promise(r => setTimeout(r, 1500)); }
+  }
+  console.error(`WARNING: remote database unreachable. Saving to the local file only; retrying every ${REMOTE_RETRY_MS / 1000}s in the background.`);
+  const retry = () => syncRemote(false).then(() => console.log('Remote database connected: accounts are now saved remotely.'))
+    .catch(e => { console.error('Remote database still unavailable: ' + e.message); setTimeout(retry, REMOTE_RETRY_MS).unref(); });
+  setTimeout(retry, REMOTE_RETRY_MS).unref();
+}
+// 'remote' = saved to the database, 'remote-down' = database configured but unreachable, 'file' = local disk only
+const storageMode = () => (REMOTE_URL || REMOTE_TOKEN ? (remoteReady ? 'remote' : 'remote-down') : 'file');
 
 let saveTimer = null;
 function saveUsers() { if (!saveTimer) saveTimer = setTimeout(flushUsers, 1500); }
@@ -305,17 +339,17 @@ function onAuth(c, m) {
   const name = String(m.name || '').trim(), tok = String(m.token || '');
   if (!/^[0-9a-f]{32,64}$/.test(tok)) { send(c, { t: 'auth_fail', r: 'invalid' }); return; }
   const th = hashToken(tok);
-  let id = byToken.get(th), u = id ? users.get(id) : null;
+  let id = byToken.get(th), u = id ? users.get(id) : null, created = false;
   if (!u) { // first time this token is seen (or the server lost its data): create an account with the chosen name
     if (!USER_RE.test(name)) { send(c, { t: 'auth_fail', r: 'invalid' }); return; }
     if (users.size >= MAX_USERS || regLimited(c.ip)) { send(c, { t: 'auth_fail', r: 'full' }); return; }
     id = newId(); u = { id, name, th, friends: new Set(), inc: new Set(), out: new Set(), changes: [] };
-    users.set(id, u); byToken.set(th, id); indexName(u); saveUsers();
+    users.set(id, u); byToken.set(th, id); indexName(u); saveUsers(); created = true;
   }
   c.user = id; c.soc = !!m.soc;
   if (!byUser.has(id)) byUser.set(id, new Set());
   byUser.get(id).add(c);
-  send(c, { t: 'auth_ok', name: u.name, id, tag: tagOf(id) });
+  send(c, { t: 'auth_ok', name: u.name, id, tag: tagOf(id), store: storageMode(), fresh: created ? 1 : 0 });
   if (c.soc) pushFriends(id);
   notifyPresence(id);
 }
