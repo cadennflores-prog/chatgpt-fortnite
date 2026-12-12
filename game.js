@@ -734,6 +734,15 @@ function endMatch(won,msg){gameOver=true;started=false;document.body.classList.r
 // Online mode talks to server.js over a WebSocket at /ws on the same host that served this page.
 // The server owns health, damage, kills, the storm and pickups; this client sends its movement and
 // shots, draws the other players, and reports when a remote bullet hits the local player.
+// If the page is hosted somewhere that cannot run server.js (Vercel, Netlify, GitHub Pages...), put the address of
+// your separately hosted game server here, e.g. 'wss://dropzone-royale.onrender.com/ws'. Leave '' when server.js serves the page.
+const MP_SERVER_URL='';
+function mpServerUrl(){
+ let url=MP_SERVER_URL;
+ try{const q=new URLSearchParams(location.search).get('server');if(q)url=q}catch(e){}
+ if(url){if(!/^wss?:\/\//.test(url))url=(location.protocol==='https:'?'wss://':'ws://')+url;if(!/\/ws$/.test(url))url=url.replace(/\/$/,'')+'/ws';return url}
+ return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws';
+}
 const MP={ws:null,active:false,me:0,players:new Map(),sid:0,sendTimer:0,zr:ZONE_START_RADIUS,aliveCount:1};
 const mpBtn=document.querySelector('#mpBtn'),mpName=document.querySelector('#mpName'),mpLobby=document.querySelector('#mpLobby'),mpStatus=document.querySelector('#mpStatus'),mpLeave=document.querySelector('#mpLeave');
 try{mpName.value=localStorage.getItem('dropzoneName')||''}catch(e){}
@@ -750,10 +759,10 @@ function mpJoin(){
  try{localStorage.setItem('dropzoneName',mpName.value)}catch(e){}
  startBtn.style.display='none';mpBtn.style.display='none';mpName.style.display='none';mpLobby.style.display='block';
  mpStatus.textContent='Connecting to server…';
- const help='Could not reach the multiplayer server. Start it with "node server.js" and open http://localhost:8080 (the Python http.server cannot do multiplayer).';
- if(location.protocol==='file:'||!location.host){mpFail(help);return}
+ const help='Could not reach the multiplayer server. Locally: run "node server.js" and open http://localhost:8080. Online: the game server must run on a Node host (not Vercel) and MP_SERVER_URL in game.js must point to it.';
+ if(!MP_SERVER_URL&&(location.protocol==='file:'||!location.host)){mpFail(help);return}
  let ws;
- try{ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws')}catch(e){mpFail(help);return}
+ try{ws=new WebSocket(mpServerUrl())}catch(e){mpFail(help);return}
  MP.ws=ws;let opened=false;
  ws.onopen=()=>{opened=true;mpStatus.textContent='Connected. Joining lobby…';mpSend({t:'queue',name:mpName.value})};
  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(err){return}mpHandle(m)};
