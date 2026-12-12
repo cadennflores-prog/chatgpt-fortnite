@@ -325,10 +325,40 @@ const overlay=document.querySelector('#overlay'),startBtn=document.querySelector
 const pcModeBtn=document.querySelector('#pcMode'),mobileModeBtn=document.querySelector('#mobileMode'),controlGuide=document.querySelector('#controlGuide');
 const settingsPanel=document.querySelector('#settingsPanel'),oldGraphicsToggle=document.querySelector('#oldGraphicsToggle'),oldGraphicsState=document.querySelector('#oldGraphicsState'),graphicsDescription=document.querySelector('#graphicsDescription');
 const performanceToggle=document.querySelector('#performanceToggle'),performanceState=document.querySelector('#performanceState'),performanceDescription=document.querySelector('#performanceDescription');
+const mobileFullscreenRow=document.querySelector('#mobileFullscreenRow'),mobileFullscreenButton=document.querySelector('#mobileFullscreenButton'),mobileFullscreenStatus=document.querySelector('#mobileFullscreenStatus');
 let settingsOpen=false,settingsReturnWasStarted=false,settingsReturnWasPaused=false,oldGraphics=false;
 try{oldGraphics=localStorage.getItem('dropzoneOldGraphics')==='true'}catch(e){}
 function applyGraphicsMode(){worldDetails.visible=!oldGraphics;ground.material=oldGraphics?groundMat:detailedGroundMat;oldGraphicsToggle.classList.toggle('is-on',oldGraphics);oldGraphicsToggle.setAttribute('aria-pressed',String(oldGraphics));oldGraphicsState.textContent=oldGraphics?'ON':'OFF';graphicsDescription.textContent=oldGraphics?'Old graphics are active: simpler ground and no extra foliage or structure trim for a lighter look.':'Enhanced graphics are active: textured ground, extra foliage, shrubs, crates, barrels and detailed structures.';try{localStorage.setItem('dropzoneOldGraphics',String(oldGraphics))}catch(e){}}
-function openSettings(){settingsReturnWasStarted=started;settingsReturnWasPaused=paused;settingsOpen=true;if(started&&!gameOver){paused=true;fireHeld=false;document.querySelector('#mobileControls').style.display='none';if(document.pointerLockElement)document.exitPointerLock?.()}settingsPanel.style.display='grid';}
+function updateMobileFullscreenControl(){
+ mobileFullscreenRow.style.display=mobileMode?'flex':'none';
+ const isFullscreen=!!(document.fullscreenElement||document.webkitFullscreenElement);
+ mobileFullscreenButton.textContent=isFullscreen?'EXIT':'ENTER';
+ mobileFullscreenButton.setAttribute('aria-label',isFullscreen?'Exit mobile fullscreen':'Enter mobile fullscreen');
+ if(!mobileMode)return;
+ const supported=!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
+ mobileFullscreenStatus.textContent=supported?(isFullscreen?'Fullscreen is active. Tap EXIT to leave fullscreen.':'Expand the game to fill your phone screen.'):'This browser does not offer page fullscreen. Try adding the game to your Home Screen.';
+}
+function toggleMobileFullscreen(){
+ if(!mobileMode)return;
+ const isFullscreen=!!(document.fullscreenElement||document.webkitFullscreenElement);
+ try{
+  if(isFullscreen){
+   const exit=document.exitFullscreen||document.webkitExitFullscreen;
+   if(!exit){showToast('USE YOUR BROWSER TO EXIT FULLSCREEN');return;}
+   const result=exit.call(document);
+   if(result&&typeof result.catch==='function')result.catch(()=>showToast('COULD NOT EXIT FULLSCREEN'));
+   return;
+  }
+  const root=document.documentElement;
+  const enter=root.requestFullscreen||root.webkitRequestFullscreen;
+  if(!enter){mobileFullscreenStatus.textContent='Fullscreen is not supported by this browser. Try adding the game to your Home Screen.';showToast('FULLSCREEN NOT SUPPORTED BY THIS BROWSER');return;}
+  const result=enter.call(root,{navigationUI:'hide'});
+  if(result&&typeof result.then==='function'){
+   result.then(()=>{updateMobileFullscreenControl();showToast('FULLSCREEN ENABLED');}).catch(()=>{updateMobileFullscreenControl();showToast('FULLSCREEN WAS BLOCKED BY THE BROWSER');});
+  }else{updateMobileFullscreenControl();}
+ }catch(error){updateMobileFullscreenControl();showToast('FULLSCREEN IS NOT AVAILABLE HERE');}
+}
+function openSettings(){settingsReturnWasStarted=started;settingsReturnWasPaused=paused;settingsOpen=true;if(started&&!gameOver){paused=true;fireHeld=false;document.querySelector('#mobileControls').style.display='none';if(document.pointerLockElement)document.exitPointerLock?.()}updateMobileFullscreenControl();settingsPanel.style.display='grid';}
 function closeSettings(){settingsPanel.style.display='none';settingsOpen=false;if(settingsReturnWasStarted&&!gameOver){paused=settingsReturnWasPaused;if(!paused){document.querySelector('#mobileControls').style.display=mobileMode?'block':'none';if(!mobileMode)requestMouseLook()}else{overlay.style.display='grid'}}}
 const toastEl=document.querySelector('#toast');const minimap=document.querySelector('#minimap'),mctx=minimap.getContext('2d');
 const hud={hp:document.querySelector('#hpNum'),shield:document.querySelector('#shieldNum'),hpBar:document.querySelector('#hpBar'),shieldBar:document.querySelector('#shieldBar'),ammo:document.querySelector('#ammo'),kills:document.querySelector('#kills'),remaining:document.querySelector('#remaining'),zone:document.querySelector('#zoneText'),damage:document.querySelector('#damageflash')};
@@ -340,6 +370,9 @@ document.querySelector('#menuSettings').addEventListener('click',openSettings);d
 oldGraphicsToggle.addEventListener('click',()=>{oldGraphics=!oldGraphics;applyGraphicsMode()});
 function applyPerformanceMode(){MAX_RENDER_PIXELS=performanceMode?(coarsePointer?1650000:2650000):(coarsePointer?2100000:3500000);adaptiveQualityScale=1;lowFpsSamples=0;highFpsSamples=0;applyRenderResolution(true);performanceToggle.classList.toggle('is-on',performanceMode);performanceToggle.setAttribute('aria-pressed',String(performanceMode));performanceState.textContent=performanceMode?'ON':'OFF';performanceDescription.textContent=performanceMode?'Performance Boost is ON: lower render pixel budget and earlier distant-bot detail reduction for smoother play.':'Performance Boost is OFF: higher render resolution and more nearby bot detail.';try{localStorage.setItem('dropzonePerformanceMode',String(performanceMode))}catch(e){}}
 performanceToggle.addEventListener('click',()=>{performanceMode=!performanceMode;applyPerformanceMode()});
+mobileFullscreenButton.addEventListener('click',toggleMobileFullscreen);
+document.addEventListener('fullscreenchange',updateMobileFullscreenControl);
+document.addEventListener('webkitfullscreenchange',updateMobileFullscreenControl);
 function requestMouseLook(){
  if(!started||gameOver||paused||mouseLocked)return;
  try{
@@ -347,7 +380,7 @@ function requestMouseLook(){
   if(result&&typeof result.catch==='function')result.catch(()=>showToast('CLICK THE ARENA TO ENABLE MOUSE LOOK'));
  }catch(err){showToast('CLICK THE ARENA TO ENABLE MOUSE LOOK')}
 }
-function chooseMode(isMobile){mobileMode=isMobile;pcModeBtn.classList.toggle('selected',!isMobile);mobileModeBtn.classList.toggle('selected',isMobile);startBtn.style.display='inline-block';document.querySelector('#modePicker').style.display='none';controlGuide.innerHTML=isMobile?'<div><b>LEFT STICK</b> — Move</div><div><b>DRAG RIGHT SIDE</b> — Look / aim</div><div><b>FIRE</b> — Shoot</div><div><b>RUN</b> — Sprint</div><div><b>RELOAD</b> — Reload</div>':'<div><b>W A S D</b> — Move</div><div><b>MOUSE</b> — Look around / aim</div><div><b>LEFT CLICK</b> — Fire</div><div><b>SHIFT</b> — Sprint</div><div><b>R</b> — Reload</div>';document.querySelector('#modeFoot').textContent=isMobile?'Touch controls enabled · Rotate your device for the best view':'Keyboard and mouse controls enabled';}
+function chooseMode(isMobile){mobileMode=isMobile;pcModeBtn.classList.toggle('selected',!isMobile);mobileModeBtn.classList.toggle('selected',isMobile);startBtn.style.display='inline-block';document.querySelector('#modePicker').style.display='none';controlGuide.innerHTML=isMobile?'<div><b>LEFT STICK</b> — Move</div><div><b>DRAG RIGHT SIDE</b> — Look / aim</div><div><b>FIRE</b> — Shoot</div><div><b>RUN</b> — Sprint</div><div><b>RELOAD</b> — Reload</div>':'<div><b>W A S D</b> — Move</div><div><b>MOUSE</b> — Look around / aim</div><div><b>LEFT CLICK</b> — Fire</div><div><b>SHIFT</b> — Sprint</div><div><b>R</b> — Reload</div>';document.querySelector('#modeFoot').textContent=isMobile?'Touch controls enabled · Rotate your device for the best view':'Keyboard and mouse controls enabled';updateMobileFullscreenControl();}
 pcModeBtn.addEventListener('click',()=>chooseMode(false));mobileModeBtn.addEventListener('click',()=>chooseMode(true));
 function startMatch(){if(gameOver){location.reload();return;}started=true;gameOver=false;paused=false;overlay.style.display='none';document.querySelector('#mobileControls').style.display=mobileMode?'block':'none';if(mobileMode){showToast('GOOD LUCK — SURVIVE THE DROP');}else{showToast('MOVE YOUR MOUSE TO LOOK — CLICK THE ARENA IF NEEDED');requestMouseLook();}}
 startBtn.addEventListener('click',startMatch);

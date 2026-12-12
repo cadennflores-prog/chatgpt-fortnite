@@ -65,3 +65,11 @@ LATEST PERFORMANCE UPDATE
 - Reused movement, camera, and obstacle-query vectors/arrays to reduce garbage creation during gameplay.
 - Reduced projectile geometry complexity and slightly lowered minimap/HUD refresh work.
 - Keeps the 32-bot match, enhanced/old graphics selector, detailed weapons, animations, PC/mobile controls and fullscreen behavior.
+
+
+MOBILE FULLSCREEN SETTINGS UPDATE
+- Added a MOBILE FULLSCREEN control inside Settings that is shown only after MOBILE mode is selected.
+- Tap ENTER to request browser fullscreen; the button changes to EXIT while fullscreen is active.
+- The control updates when the browser enters or exits fullscreen and requests the browser to hide its navigation UI where supported.
+- Some mobile browsers restrict page fullscreen; in those browsers the Settings row explains the limitation.
+- PC mode does not display this control.

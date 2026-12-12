@@ -38,3 +38,9 @@
 
 /* Performance preference row */
 .performanceSetting{margin-top:4px}
+
+/* Mobile-only fullscreen control in Settings */
+.mobileFullscreenSetting{display:none;margin-top:4px}
+.fullscreenSettingButton{flex:0 0 86px;min-width:86px;padding:10px 12px;border-radius:30px;background:linear-gradient(90deg,#35d9f3,#87f2ff);color:#06131e;border:1px solid #ffffff55;box-shadow:none;font-size:11px;letter-spacing:.08em}
+.mobileFullscreenSetting .settingCopy small{max-width:245px}
+@media(max-width:650px){.mobileFullscreenSetting .settingCopy small{max-width:190px}.fullscreenSettingButton{min-width:78px;flex-basis:78px;padding:10px 8px}}
