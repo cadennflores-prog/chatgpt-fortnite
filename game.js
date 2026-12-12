@@ -979,6 +979,7 @@ function updateDayNight(dt){
 let fpsFrameCount=0,fpsLastSample=performance.now();
 // ---------- FRIENDS: usernames + friend list (needs server.js v3) ----------
 const fpBtn=document.querySelector('#friendsBtn'),fpBadge=document.querySelector('#friendsBadge'),fpPanel=document.querySelector('#friendsPanel'),fpClaim=document.querySelector('#fpClaim'),fpUserInput=document.querySelector('#fpUserInput'),fpClaimBtn=document.querySelector('#fpClaimBtn'),fpMe=document.querySelector('#fpMe'),fpAdd=document.querySelector('#fpAdd'),fpAddInput=document.querySelector('#fpAddInput'),fpAddBtn=document.querySelector('#fpAddBtn'),fpMsg=document.querySelector('#fpMsg'),fpList=document.querySelector('#fpList');
+const renameInput=document.querySelector('#renameInput'),renameBtn=document.querySelector('#renameBtn'),renameInfo=document.querySelector('#renameInfo'),renameMsg=document.querySelector('#renameMsg');
 const USER_RE=/^[A-Za-z0-9_.-]{3,16}$/;
 const SOC={ws:null,ok:false,user:'',data:null,retry:0,timer:0,old:false};
 try{SOC.user=localStorage.getItem('dropzoneUser')||''}catch(e){}
@@ -997,6 +998,7 @@ function socHandle(m){switch(m.t){
  case 'auth_ok':SOC.ok=true;SOC.retry=0;try{localStorage.setItem('dropzoneUser',SOC.user);localStorage.setItem('dropzoneName',SOC.user)}catch(e){}mpName.value=SOC.user;mpName.readOnly=true;lobbyPlateUpdate();socMsg('',true);socRender();break;
  case 'auth_fail':{socMsg(m.r==='taken'?'That username is already taken.':m.r==='full'?'Too many new accounts right now. Try again later.':'Invalid username.',false);const ws=SOC.ws;SOC.ws=null;SOC.user='';SOC.ok=false;try{localStorage.removeItem('dropzoneUser')}catch(e){}mpName.readOnly=false;if(ws)try{ws.close()}catch(e){}socRender();break}
  case 'friends':SOC.data=m;socRender();break;
+ case 'rename_res':renameMsg.textContent=m.m||'';renameMsg.style.color=m.ok?'#7dffb0':'#ffb36b';if(m.ok){SOC.user=m.name;try{localStorage.setItem('dropzoneUser',m.name);localStorage.setItem('dropzoneName',m.name)}catch(e){}mpName.value=m.name;lobbyPlateUpdate();renameInput.value='';socRender()}break;
  case 'fmsg':socMsg(m.m,m.ok);break}}
 function socRender(){
  const d=SOC.data,ok=SOC.ok;
@@ -1015,6 +1017,9 @@ function socRender(){
  fpList.innerHTML=h;
  const online=d&&ok?d.list.filter(f=>f.s!=='offline').length:0,req=d&&ok?d.inc.length:0;
  fpBadge.textContent=req?String(req):online?String(online):'';fpBadge.className=req?'req':online?'on':'';
+ const left=d&&ok?d.left:0,wait=ms=>{const h=Math.ceil(ms/3600000);return h>=24?Math.floor(h/24)+'d '+(h%24)+'h':h+'h'};
+ renameInput.disabled=renameBtn.disabled=!ok||left<=0;
+ renameInfo.textContent=!SOC.user?'Claim a username in the Friends panel first.':!ok?'Connecting to the server…':left>0?'Name changes left this week: '+left+' of 3. Friends see your new name right away.':'No name changes left. The next one unlocks in '+wait(d.nextIn)+'.';
 }
 function socClaimUser(){const n=fpUserInput.value.trim();if(!USER_RE.test(n)){socMsg('Use 3–16 letters, numbers, _ . or -',false);return}socMsg('',true);if(SOC.ws){const w=SOC.ws;SOC.ws=null;try{w.close()}catch(e){}}SOC.user=n;SOC.old=false;SOC.ok=false;socRender();socConnect()}
 function socAdd(){const n=fpAddInput.value.trim();if(!n||!SOC.ok||!SOC.ws)return;SOC.ws.send(JSON.stringify({t:'fadd',n}));fpAddInput.value=''}
@@ -1024,6 +1029,12 @@ fpPanel.addEventListener('keydown',e=>e.stopPropagation());
 fpClaimBtn.addEventListener('click',socClaimUser);fpUserInput.addEventListener('keydown',e=>{if(e.key==='Enter')socClaimUser()});
 fpAddBtn.addEventListener('click',socAdd);fpAddInput.addEventListener('keydown',e=>{if(e.key==='Enter')socAdd()});
 fpList.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b&&SOC.ok&&SOC.ws&&['faccept','fdecline','fremove'].includes(b.dataset.a))SOC.ws.send(JSON.stringify({t:b.dataset.a,n:b.dataset.n}))});
+let renameArm=0;
+function socRename(){const n=renameInput.value.trim();if(!SOC.ok||!SOC.ws)return;
+ if(!USER_RE.test(n)){renameMsg.textContent='Use 3–16 letters, numbers, _ . or -';renameMsg.style.color='#ffb36b';return}
+ if(!renameArm){renameArm=setTimeout(()=>{renameArm=0;renameBtn.textContent='CHANGE'},5000);renameBtn.textContent='CONFIRM';renameMsg.textContent='This uses 1 of your 3 weekly name changes. Press CONFIRM to continue.';renameMsg.style.color='#ffcf7a';return}
+ clearTimeout(renameArm);renameArm=0;renameBtn.textContent='CHANGE';SOC.ws.send(JSON.stringify({t:'rename',name:n}))}
+renameBtn.addEventListener('click',socRename);renameInput.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')socRename()});
 socRender();if(SOC.user)socConnect();
 
 // ---------- 3D LOBBY: your fighter (with the equipped skin) on a stage behind the menu ----------

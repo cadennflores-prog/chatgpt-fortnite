@@ -171,3 +171,9 @@ LOBBY LAYOUT + FRIENDS UPDATE
 - Your username becomes your name in online matches. It is tied to a secret token kept in this browser's localStorage: clearing browser data loses the username (there is no password recovery).
 - server.js (v3) stores usernames (token hashes only) and friend lists in users.json (change with DATA_FILE). On hosts with a temporary disk (Render free tier) this file is wiped on redeploy: mount a persistent disk and point DATA_FILE at it.
 - Guests may still play online with any name that is not a registered username. Friends need the multiplayer server, so the panel does nothing in solo-only hosting.
+
+
+CHANGE USERNAME UPDATE
+- SETTINGS now has a USERNAME section (type a new name, press CHANGE, then CONFIRM). You can change your username 3 times per rolling 7 days; the limit is enforced by server.js and the count is saved in users.json.
+- Renaming re-links all friends and pending requests to the new name, and friends see it immediately. Your old username becomes available to other players.
+- Redeploy server.js together with the client files.

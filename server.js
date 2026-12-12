@@ -187,7 +187,7 @@ const users = new Map();   // lowercase username -> { name, th, friends:Set, inc
 const byUser = new Map();  // lowercase username -> Set of live connections
 try {
   const d = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-  for (const [k, u] of Object.entries(d.users || {})) users.set(k, { name: u.name, th: u.th, friends: new Set(u.friends || []), inc: new Set(u.inc || []), out: new Set(u.out || []) });
+  for (const [k, u] of Object.entries(d.users || {})) users.set(k, { name: u.name, th: u.th, friends: new Set(u.friends || []), inc: new Set(u.inc || []), out: new Set(u.out || []), changes: Array.isArray(u.changes) ? u.changes.filter(Number.isFinite) : [] });
   console.log(`Loaded ${users.size} accounts from ${DATA_FILE}`);
 } catch (e) { /* first run */ }
 let saveTimer = null;
@@ -196,7 +196,7 @@ function saveUsers() {
   saveTimer = setTimeout(() => {
     saveTimer = null;
     const o = {};
-    for (const [k, u] of users) o[k] = { name: u.name, th: u.th, friends: [...u.friends], inc: [...u.inc], out: [...u.out] };
+    for (const [k, u] of users) o[k] = { name: u.name, th: u.th, friends: [...u.friends], inc: [...u.inc], out: [...u.out], changes: u.changes || [] };
     fs.writeFile(DATA_FILE + '.tmp', JSON.stringify({ users: o }), err => { if (!err) fs.rename(DATA_FILE + '.tmp', DATA_FILE, () => {}); });
   }, 1500);
 }
@@ -218,7 +218,8 @@ function presence(key) {
 function friendsMsg(key) {
   const u = users.get(key), rank = { match: 0, lobby: 1, online: 2, offline: 3 };
   const list = [...u.friends].map(k => ({ n: nameOf(k), s: presence(k) })).sort((a, b) => rank[a.s] - rank[b.s] || a.n.localeCompare(b.n));
-  return JSON.stringify({ t: 'friends', me: u.name, list, inc: [...u.inc].map(nameOf), out: [...u.out].map(nameOf) });
+  const ch = recentChanges(u);
+  return JSON.stringify({ t: 'friends', me: u.name, list, inc: [...u.inc].map(nameOf), out: [...u.out].map(nameOf), left: Math.max(0, MAX_RENAMES - ch.length), nextIn: ch.length >= MAX_RENAMES ? Math.max(0, ch[0] + WEEK_MS - Date.now()) : 0 });
 }
 function pushFriends(key) {
   const set = byUser.get(key); if (!set) return;
@@ -236,7 +237,7 @@ function onAuth(c, m) {
   let u = users.get(key);
   if (!u) {
     if (users.size >= MAX_USERS || regLimited(c.ip)) { send(c, { t: 'auth_fail', r: 'full' }); return; }
-    u = { name, th, friends: new Set(), inc: new Set(), out: new Set() };
+    u = { name, th, friends: new Set(), inc: new Set(), out: new Set(), changes: [] };
     users.set(key, u); saveUsers();
   } else if (u.th !== th) { send(c, { t: 'auth_fail', r: 'taken' }); return; }
   c.user = key; c.soc = !!m.soc;
@@ -277,6 +278,40 @@ function onFriend(c, m) {
   saveUsers(); pushFriends(c.user); if (other) pushFriends(key);
 }
 
+// Username changes: 3 per rolling 7 days. Friends are re-linked to the new name and see it immediately.
+const WEEK_MS = 7 * 24 * 3600 * 1000, MAX_RENAMES = 3;
+function recentChanges(u) { const now = Date.now(); u.changes = (u.changes || []).filter(t => now - t < WEEK_MS); return u.changes; }
+function onRename(c, m) {
+  if (!c.user) return;
+  const old = c.user, u = users.get(old), name = String(m.name || '').trim(), key = name.toLowerCase();
+  const fb = (ok, text) => send(c, { t: 'rename_res', ok, m: text, name: u.name });
+  if (!USER_RE.test(name)) return fb(false, 'Use 3–16 letters, numbers, _ . or -');
+  if (name === u.name) return fb(false, 'That is already your username.');
+  if (key !== old && users.has(key)) return fb(false, 'That username is already taken.');
+  const ch = recentChanges(u);
+  if (ch.length >= MAX_RENAMES) {
+    const h = Math.ceil((ch[0] + WEEK_MS - Date.now()) / 3600000);
+    return fb(false, 'You can change your username 3 times a week. Try again in ' + (h >= 24 ? Math.floor(h / 24) + 'd ' + (h % 24) + 'h' : h + 'h') + '.');
+  }
+  ch.push(Date.now());
+  if (key !== old) { // re-key the account and every friend link that points at it
+    users.delete(old); users.set(key, u);
+    const swap = (set, o, n) => { if (set && set.delete(o)) set.add(n); };
+    for (const k of u.friends) { const o = users.get(k); if (o) swap(o.friends, old, key); }
+    for (const k of u.inc) { const o = users.get(k); if (o) swap(o.out, old, key); }
+    for (const k of u.out) { const o = users.get(k); if (o) swap(o.inc, old, key); }
+    const conns = byUser.get(old); byUser.delete(old);
+    if (conns) { byUser.set(key, conns); for (const x of conns) x.user = key; }
+  }
+  u.name = name;
+  const conns = byUser.get(key);
+  if (conns) for (const x of conns) if (x.state !== 'playing') x.name = name;
+  saveUsers();
+  fb(true, 'Username changed to ' + name + '. Your friends can see the new name.');
+  pushFriends(key);
+  for (const k of [...u.friends, ...u.inc, ...u.out]) pushFriends(k);
+}
+
 // ---------- message handling ----------
 function onText(c, text) {
   const now = Date.now();
@@ -311,6 +346,7 @@ function dispatch(c, m, now) {
       if (c.state === 'queued') { c.vote = m.v === true ? true : m.v === false ? false : null; updateLobby(); }
       break;
     case 'auth': onAuth(c, m); break;
+    case 'rename': onRename(c, m); break;
     case 'fadd': case 'faccept': case 'fdecline': case 'fremove': onFriend(c, m); break;
     case 'st': onState(c, m, now); break;
     case 'shoot': onShoot(c, m, now); break;

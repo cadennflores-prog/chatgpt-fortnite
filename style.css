@@ -238,3 +238,9 @@ body.lobbyMode #friendsPanel.open{display:block;position:fixed;top:calc(max(12px
 .fpEmpty{margin-top:10px;font-size:12px;color:#8ea9bb;line-height:1.5}
 #fpMe{margin-top:8px;font-size:12px;color:#cfe6f4;letter-spacing:.06em}
 #fpMsg{margin-top:8px;min-height:16px;font-size:12px}
+
+/* username change (settings) */
+.renameRow{display:flex;gap:8px;margin-top:8px}
+.renameRow input{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid #54e6ff44;background:#06121f;color:#fff;font-size:13px;letter-spacing:.08em}
+.renameRow button{width:auto;margin:0;padding:10px 14px;font-size:12px;letter-spacing:.12em;border-radius:10px;border:1px solid #54e6ff55;background:#143a57;color:#eafaff;box-shadow:none;cursor:pointer}
+.renameRow input:disabled,.renameRow button:disabled{opacity:.5;cursor:default}
