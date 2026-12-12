@@ -34,6 +34,14 @@ const sun=new THREE.DirectionalLight(0xfff1d5,2.1);sun.position.set(-45,75,30);s
 
 const mat=(color,roughness=.85,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
 const groundMat=mat(0x57945c),trunkMat=mat(0x70472d),leafMat=mat(0x23784a),leaf2Mat=mat(0x348d55),rockMat=mat(0x7d8b8b),rockLight=mat(0xa6b6ae),darkMat=mat(0x203246),skinMat=mat(0xf0bd91),blueMat=mat(0x31b9dd,.55),redMat=mat(0xd95555,.65),gunMat=mat(0x293747,.4,.35),goldMat=mat(0xffd451,.42,.1);
+const worldDetails=new THREE.Group();worldDetails.name='Enhanced world details';scene.add(worldDetails);
+function createGroundTexture(){
+ const c=document.createElement('canvas');c.width=c.height=512;const ctx=c.getContext('2d');ctx.fillStyle='#668e52';ctx.fillRect(0,0,512,512);
+ for(let i=0;i<9500;i++){const x=Math.random()*512,y=Math.random()*512,r=Math.random()*2.1+.35;ctx.fillStyle=Math.random()>.54?'rgba(31,76,39,.13)':'rgba(205,185,112,.12)';ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()}
+ for(let i=0;i<75;i++){const x=Math.random()*512,y=Math.random()*512,r=10+Math.random()*32;const g=ctx.createRadialGradient(x,y,1,x,y,r);g.addColorStop(0,'rgba(36,91,46,.15)');g.addColorStop(1,'rgba(36,91,46,0)');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2)}
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(18,18);t.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),4);return t;
+}
+const detailedGroundMat=new THREE.MeshStandardMaterial({color:0xffffff,map:createGroundTexture(),roughness:1,metalness:0});
 // Procedural weapon finish: dark parkerized metal, fine wear, seams and stamped markings.
 function createGunTexture(){
  const c=document.createElement('canvas');c.width=512;c.height=512;const x=c.getContext('2d');
@@ -52,7 +60,7 @@ const weaponSurface=new THREE.MeshStandardMaterial({map:gunTexture,color:0xfffff
 const weaponPlainSurface=weaponSurface.clone();weaponPlainSurface.vertexColors=false;
 const weaponMetal= new THREE.MeshStandardMaterial({color:0x69747d,roughness:.34,metalness:.82});
 
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(220,220),groundMat);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(220,220),detailedGroundMat);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
 // Subtle ground grid and distant terrain landmarks.
 const grid=new THREE.GridHelper(220,44,0xffffff,0xffffff);grid.position.y=.025;grid.material.transparent=true;grid.material.opacity=.09;scene.add(grid);
 const worldEdge=new THREE.Mesh(new THREE.CylinderGeometry(155,155,8,64,1,true),new THREE.MeshBasicMaterial({color:0x507a87,side:THREE.DoubleSide}));worldEdge.position.y=3;scene.add(worldEdge);
@@ -83,9 +91,45 @@ function addSceneryInstances(){
 function pointClear(x,z,margin=7){return Math.hypot(x,z)>margin&&!obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+3)}
 for(let i=0;i<92;i++){let x,z;do{x=rand(-99,99);z=rand(-99,99)}while(!pointClear(x,z,19));if(Math.random()<.72)addTree(x,z,rand(.72,1.3));else addRock(x,z,rand(.7,1.35));}
 // Small buildings / cover huts around the map.
-function addHut(x,z){const g=new THREE.Group();g.position.set(x,0,z);const base=new THREE.Mesh(new THREE.BoxGeometry(8,4.1,7),mat(0xb58a58));base.position.y=2;base.castShadow=true;base.receiveShadow=true;g.add(base);const roof=new THREE.Mesh(new THREE.ConeGeometry(6.2,3,4),mat(0x704a38));roof.position.y=5.3;roof.rotation.y=Math.PI/4;roof.castShadow=true;g.add(roof);const door=new THREE.Mesh(new THREE.BoxGeometry(1.4,2.4,.12),mat(0x402b24));door.position.set(0,1.2,-3.56);g.add(door);scene.add(g);obstacles.push({x,z,r:5.2});}
+function addHut(x,z){
+ const g=new THREE.Group();g.position.set(x,0,z);
+ const wallMat=mat(0xb58a58),roofMat=mat(0x704a38),doorMat=mat(0x402b24);
+ const base=new THREE.Mesh(new THREE.BoxGeometry(8,4.1,7),wallMat);base.position.y=2;base.castShadow=true;base.receiveShadow=true;g.add(base);
+ const roof=new THREE.Mesh(new THREE.ConeGeometry(6.2,3,4),roofMat);roof.position.y=5.3;roof.rotation.y=Math.PI/4;roof.castShadow=true;g.add(roof);
+ const door=new THREE.Mesh(new THREE.BoxGeometry(1.4,2.4,.12),doorMat);door.position.set(0,1.2,-3.56);g.add(door);scene.add(g);
+ // Added trim, windows, timber supports and chimney live in the optional detail layer.
+ const d=new THREE.Group();d.position.set(x,0,z);const trimMat=mat(0x49352a),glassMat=new THREE.MeshStandardMaterial({color:0x6fb5c5,emissive:0x173b4b,emissiveIntensity:.35,roughness:.24,metalness:.25});
+ const beamGeo=new THREE.BoxGeometry(.22,4.1,.22);for(const bx of [-3.78,3.78]){const beam=new THREE.Mesh(beamGeo,trimMat);beam.position.set(bx,2,-3.48);d.add(beam)}
+ for(const wx of [-2.25,2.25]){const pane=new THREE.Mesh(new THREE.BoxGeometry(1.18,1.08,.09),glassMat);pane.position.set(wx,2.55,-3.57);d.add(pane);const frame=new THREE.Mesh(new THREE.BoxGeometry(1.38,1.28,.13),trimMat);frame.position.set(wx,2.55,-3.64);frame.scale.z=.45;d.add(frame);const cross=new THREE.Mesh(new THREE.BoxGeometry(.07,1.1,.08),trimMat);cross.position.set(wx,2.55,-3.72);d.add(cross)}
+ const lintel=new THREE.Mesh(new THREE.BoxGeometry(1.65,.18,.2),trimMat);lintel.position.set(0,2.48,-3.69);d.add(lintel);
+ const chimney=new THREE.Mesh(new THREE.BoxGeometry(.8,2.25,.8),mat(0x70564a));chimney.position.set(2.6,6.05,.8);d.add(chimney);const chimneyCap=new THREE.Mesh(new THREE.BoxGeometry(1.05,.18,1.05),trimMat);chimneyCap.position.set(2.6,7.18,.8);d.add(chimneyCap);
+ worldDetails.add(d);obstacles.push({x,z,r:5.2});
+}
 addHut(-38,-35);addHut(43,31);addHut(-57,48);addHut(61,-49);
 addSceneryInstances();
+function addEnhancedGroundDetails(){
+ const bladeGeoA=new THREE.ConeGeometry(.075,.42,3),bladeGeoB=new THREE.ConeGeometry(.06,.31,3);
+ const grassMatA=new THREE.MeshStandardMaterial({color:0x6da84c,roughness:1}),grassMatB=new THREE.MeshStandardMaterial({color:0x9bbd5a,roughness:1});
+ const grassA=new THREE.InstancedMesh(bladeGeoA,grassMatA,620),grassB=new THREE.InstancedMesh(bladeGeoB,grassMatB,620);const obj=new THREE.Object3D();let count=0;
+ for(let i=0;i<620;i++){let x=0,z=0,tries=0;do{x=rand(-102,102);z=rand(-102,102);tries++}while(tries<24&&(!pointClear(x,z,6)||Math.hypot(x,z)<8));
+  obj.position.set(x,.2,z);obj.rotation.set(rand(-.16,.16),rand(0,Math.PI*2),rand(-.16,.16));obj.scale.setScalar(rand(.65,1.35));obj.updateMatrix();grassA.setMatrixAt(i,obj.matrix);
+  obj.position.set(x+.13,.15,z+.08);obj.rotation.y+=.8;obj.scale.setScalar(rand(.65,1.2));obj.updateMatrix();grassB.setMatrixAt(i,obj.matrix);count++;
+ }
+ grassA.count=count;grassB.count=count;grassA.instanceMatrix.needsUpdate=true;grassB.instanceMatrix.needsUpdate=true;worldDetails.add(grassA,grassB);
+ // Small shrubs add shape variation without creating hundreds of draw calls.
+ const bushGeo=new THREE.DodecahedronGeometry(.68,0),bushMat=new THREE.MeshStandardMaterial({color:0x286d3c,roughness:1});const bushes=new THREE.InstancedMesh(bushGeo,bushMat,72);
+ for(let i=0;i<72;i++){let x,z,tries=0;do{x=rand(-98,98);z=rand(-98,98);tries++}while(tries<20&&(!pointClear(x,z,7)||Math.hypot(x,z)<12));obj.position.set(x,.48,z);obj.rotation.set(rand(-.2,.2),rand(0,6.28),rand(-.2,.2));obj.scale.set(rand(.65,1.25),rand(.55,1),rand(.65,1.25));obj.updateMatrix();bushes.setMatrixAt(i,obj.matrix)}
+ bushes.instanceMatrix.needsUpdate=true;worldDetails.add(bushes);
+ // Crates and barrels near huts help the settlements feel lived-in.
+ const crateGeo=new THREE.BoxGeometry(1.15,1.05,1.15),crateMat=new THREE.MeshStandardMaterial({color:0x93643b,roughness:.92});const crates=new THREE.InstancedMesh(crateGeo,crateMat,20);
+ const barrelGeo=new THREE.CylinderGeometry(.37,.42,1.12,9),barrelMat=new THREE.MeshStandardMaterial({color:0x53636a,roughness:.65,metalness:.35});const barrels=new THREE.InstancedMesh(barrelGeo,barrelMat,16);
+ const sites=[[-38,-35],[43,31],[-57,48],[61,-49]];let ci=0,bi=0;
+ for(const [hx,hz] of sites){for(let j=0;j<5;j++){const a=j*1.21;obj.position.set(hx+rand(5.6,8.2)*Math.cos(a),.53,hz+rand(5.6,8.2)*Math.sin(a));obj.rotation.set(0,rand(0,6.28),0);obj.scale.setScalar(rand(.8,1.08));obj.updateMatrix();crates.setMatrixAt(ci++,obj.matrix)}
+  for(let j=0;j<4;j++){const a=j*1.55;obj.position.set(hx+rand(6,8)*Math.cos(a),.56,hz+rand(6,8)*Math.sin(a));obj.rotation.set(0,rand(0,6.28),0);obj.scale.set(1,rand(.85,1.15),1);obj.updateMatrix();barrels.setMatrixAt(bi++,obj.matrix)}
+ }
+ crates.instanceMatrix.needsUpdate=true;barrels.instanceMatrix.needsUpdate=true;worldDetails.add(crates,barrels);
+}
+addEnhancedGroundDetails();
 
 // Bucket obstacle positions so movement and bullet checks only inspect nearby items.
 const OBSTACLE_CELL=16, obstacleBuckets=new Map();
@@ -253,6 +297,7 @@ function setBotLOD(group,useLowDetail){
  parts.group.visible=useLowDetail;
 }
 const player={group:makeCharacter(false),pos:new THREE.Vector3(0,0,0),health:100,shield:50,ammo:30,maxAmmo:30,reload:0,cooldown:0,invuln:0,kills:0,moveAmount:0,aiming:false,fireAnim:0,hitReact:0};
+const BOT_COUNT=32; // 60% more rivals than the original 20-bot match.
 const bots=[];const bullets=[];const pickups=[];const bulletGeo=new THREE.SphereGeometry(.14,8,8);const bulletPlayerMat=new THREE.MeshBasicMaterial({color:0xffef78});const bulletBotMat=new THREE.MeshBasicMaterial({color:0xff7777});
 const pickupGeo=new THREE.BoxGeometry(.85,.85,.85),pickupBandGeo=new THREE.BoxGeometry(.92,.16,.92);
 const pickupMats={health:new THREE.MeshStandardMaterial({color:0x35e884,emissive:0x0d6b35,emissiveIntensity:.35,roughness:.45}),shield:new THREE.MeshStandardMaterial({color:0x45c9ff,emissive:0x064e78,emissiveIntensity:.4,roughness:.4}),ammo:new THREE.MeshStandardMaterial({color:0xffd451,emissive:0x795000,emissiveIntensity:.3,roughness:.45}),band:new THREE.MeshBasicMaterial({color:0xeafaff})};
@@ -270,10 +315,19 @@ let started=false,gameOver=false,paused=false,mouseLocked=false,everMouseLocked=
 const touchMove={x:0,y:0};let lookPointer=null,lastLookX=0,lastLookY=0;
 const overlay=document.querySelector('#overlay'),startBtn=document.querySelector('#startBtn'),subtitle=document.querySelector('#subtitle');
 const pcModeBtn=document.querySelector('#pcMode'),mobileModeBtn=document.querySelector('#mobileMode'),controlGuide=document.querySelector('#controlGuide');
+const settingsPanel=document.querySelector('#settingsPanel'),oldGraphicsToggle=document.querySelector('#oldGraphicsToggle'),oldGraphicsState=document.querySelector('#oldGraphicsState'),graphicsDescription=document.querySelector('#graphicsDescription');
+let settingsOpen=false,settingsReturnWasStarted=false,settingsReturnWasPaused=false,oldGraphics=false;
+try{oldGraphics=localStorage.getItem('dropzoneOldGraphics')==='true'}catch(e){}
+function applyGraphicsMode(){worldDetails.visible=!oldGraphics;ground.material=oldGraphics?groundMat:detailedGroundMat;oldGraphicsToggle.classList.toggle('is-on',oldGraphics);oldGraphicsToggle.setAttribute('aria-pressed',String(oldGraphics));oldGraphicsState.textContent=oldGraphics?'ON':'OFF';graphicsDescription.textContent=oldGraphics?'Old graphics are active: simpler ground and no extra foliage or structure trim for a lighter look.':'Enhanced graphics are active: textured ground, extra foliage, shrubs, crates, barrels and detailed structures.';try{localStorage.setItem('dropzoneOldGraphics',String(oldGraphics))}catch(e){}}
+function openSettings(){settingsReturnWasStarted=started;settingsReturnWasPaused=paused;settingsOpen=true;if(started&&!gameOver){paused=true;fireHeld=false;document.querySelector('#mobileControls').style.display='none';if(document.pointerLockElement)document.exitPointerLock?.()}settingsPanel.style.display='grid';}
+function closeSettings(){settingsPanel.style.display='none';settingsOpen=false;if(settingsReturnWasStarted&&!gameOver){paused=settingsReturnWasPaused;if(!paused){document.querySelector('#mobileControls').style.display=mobileMode?'block':'none';if(!mobileMode)requestMouseLook()}else{overlay.style.display='grid'}}}
 const toastEl=document.querySelector('#toast');const minimap=document.querySelector('#minimap'),mctx=minimap.getContext('2d');
 const hud={hp:document.querySelector('#hpNum'),shield:document.querySelector('#shieldNum'),hpBar:document.querySelector('#hpBar'),shieldBar:document.querySelector('#shieldBar'),ammo:document.querySelector('#ammo'),kills:document.querySelector('#kills'),remaining:document.querySelector('#remaining'),zone:document.querySelector('#zoneText'),damage:document.querySelector('#damageflash')};
 let uiAccumulator=0;
 function showToast(text){toastEl.textContent=text;toastLeft=1.7}
+applyGraphicsMode();
+document.querySelector('#menuSettings').addEventListener('click',openSettings);document.querySelector('#hudSettings').addEventListener('click',openSettings);document.querySelector('#closeSettings').addEventListener('click',closeSettings);document.querySelector('#doneSettings').addEventListener('click',closeSettings);
+oldGraphicsToggle.addEventListener('click',()=>{oldGraphics=!oldGraphics;applyGraphicsMode()});
 function requestMouseLook(){
  if(!started||gameOver||paused||mouseLocked)return;
  try{
@@ -289,7 +343,7 @@ document.addEventListener('pointerlockchange',()=>{
  const locked=document.pointerLockElement===canvas;
  mouseLocked=locked;
  if(locked){everMouseLocked=true;showToast('MOUSE LOOK ENABLED');}
- else if(started&&!mobileMode&&!gameOver&&everMouseLocked){
+ else if(started&&!mobileMode&&!gameOver&&everMouseLocked&&!settingsOpen){
   paused=true;fireHeld=false;overlay.style.display='grid';
   subtitle.textContent='Match paused. Click RESUME to jump back into the arena.';
   startBtn.textContent='RESUME MATCH';
@@ -304,7 +358,7 @@ document.addEventListener('mousemove',e=>{
   camPitch=THREE.MathUtils.clamp(camPitch-e.movementY*sensitivity,-.3,.78);
  }
 });
-document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=true;if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();if(k==='r')reloadWeapon();});
+document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(settingsOpen&&k==='escape'){e.preventDefault();closeSettings();return;}keys[k]=true;if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();if(k==='r')reloadWeapon();});
 document.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 const stickBase=document.querySelector('#stickBase'),stickKnob=document.querySelector('#stickKnob');let stickId=null;
 stickBase.addEventListener('pointerdown',e=>{if(!mobileMode)return;stickId=e.pointerId;stickBase.setPointerCapture(stickId);moveStick(e);});
@@ -321,8 +375,8 @@ document.querySelector('#reloadTouch').addEventListener('pointerdown',e=>{e.prev
 document.addEventListener('mousedown',e=>{if(e.button===0&&mouseLocked)fireHeld=true});document.addEventListener('mouseup',e=>{if(e.button===0)fireHeld=false});
 function reloadWeapon(){if(player.reload<=0&&player.ammo<player.maxAmmo){player.reload=1.25;showToast('RELOADING…')}}
 
-// Spawn the rival bots around the outer ring.
-for(let i=0;i<20;i++){let a=(i/20)*Math.PI*2+rand(-.16,.16),r=rand(48,86),x=Math.sin(a)*r,z=Math.cos(a)*r;const group=makeCharacter(true,i+1);group.position.set(x,0,z);bots.push({group,pos:new THREE.Vector3(x,0,z),health:70,shield:rand(0,25),alive:true,fire:rand(.5,2.4),strafe:Math.random()<.5?-1:1,wander:rand(0,6.28),hitFlash:0,hitReact:0,fireAnim:0,target:null,targetHold:0});}
+// Spread the larger rival squad evenly around the outer ring.
+for(let i=0;i<BOT_COUNT;i++){let a=(i/BOT_COUNT)*Math.PI*2+rand(-.11,.11),r=rand(48,86),x=Math.sin(a)*r,z=Math.cos(a)*r;const group=makeCharacter(true,i+1);group.position.set(x,0,z);bots.push({group,pos:new THREE.Vector3(x,0,z),health:70,shield:rand(0,25),alive:true,fire:rand(.5,2.4),strafe:Math.random()<.5?-1:1,wander:rand(0,6.28),hitFlash:0,hitReact:0,fireAnim:0,target:null,targetHold:0});}
 
 function cameraForward(){return new THREE.Vector3(Math.sin(camYaw)*Math.cos(camPitch),Math.sin(camPitch),-Math.cos(camYaw)*Math.cos(camPitch)).normalize()}
 function addBullet(origin,direction,owner,damage,shooter=null){const mesh=new THREE.Mesh(bulletGeo,owner==='player'?bulletPlayerMat:bulletBotMat);mesh.position.copy(origin);scene.add(mesh);bullets.push({mesh,vel:direction.clone().normalize().multiplyScalar(owner==='player'?57:31),owner,shooter,damage,life:owner==='player'?1.45:2.7});}
@@ -457,7 +511,7 @@ function updateZone(dt){zone.elapsed+=dt;const progress=THREE.MathUtils.clamp((z
 function updateCamera(dt){const forward=new THREE.Vector3(Math.sin(camYaw),0,-Math.cos(camYaw));const desired=player.pos.clone().addScaledVector(forward,-8.5).add(new THREE.Vector3(0,3.9,0));camera.position.lerp(desired,1-Math.exp(-dt*7));const target=player.pos.clone().add(new THREE.Vector3(0,1.55,0)).add(cameraForward().multiplyScalar(12));camera.lookAt(target);}
 function updateHUD(){hud.hp.textContent=Math.max(0,Math.ceil(player.health));hud.shield.textContent=Math.max(0,Math.ceil(player.shield));hud.hpBar.style.width=THREE.MathUtils.clamp(player.health,0,100)+'%';hud.shieldBar.style.width=THREE.MathUtils.clamp(player.shield,0,100)+'%';hud.ammo.textContent=player.ammo;hud.kills.textContent=player.kills;let alive=1;for(const b of bots)if(b.alive)alive++;hud.remaining.textContent=alive;hud.zone.textContent=Math.hypot(player.pos.x,player.pos.z)>zone.radius?'⚠ OUTSIDE STORM':'SAFE ZONE';}
 function drawMinimap(){const c=mctx,w=304,h=304,scale=2.68;c.clearRect(0,0,w,h);c.fillStyle='#0b1e2b';c.fillRect(0,0,w,h);c.strokeStyle='#70e8ff';c.lineWidth=3;c.beginPath();c.arc(152,152,zone.radius*scale,0,Math.PI*2);c.stroke();c.fillStyle='#ff7777';for(const b of bots)if(b.alive){c.beginPath();c.arc(152+b.pos.x*scale,152+b.pos.z*scale,3.4,0,Math.PI*2);c.fill()}c.fillStyle='#fff';c.beginPath();c.arc(152+player.pos.x*scale,152+player.pos.z*scale,5,0,Math.PI*2);c.fill();}
-function endMatch(won){gameOver=true;started=false;document.exitPointerLock?.();overlay.style.display='grid';document.querySelector('.eyebrow').textContent=won?'CHAMPION':'MATCH OVER';document.querySelector('h1').innerHTML=won?'VICTORY<br><span>ROYALE</span>':'GAME<br><span>OVER</span>';subtitle.innerHTML=(won?'You survived the drop and cleared the arena.':'The arena got the better of you this time.')+'<br><b>Eliminations: '+player.kills+'</b>';startBtn.textContent='PLAY AGAIN';}
+function endMatch(won){gameOver=true;started=false;document.querySelector('#mobileControls').style.display='none';document.exitPointerLock?.();overlay.style.display='grid';document.querySelector('.eyebrow').textContent=won?'CHAMPION':'MATCH OVER';document.querySelector('h1').innerHTML=won?'VICTORY<br><span>ROYALE</span>':'GAME<br><span>OVER</span>';subtitle.innerHTML=(won?'You survived the drop and cleared the arena.':'The arena got the better of you this time.')+'<br><b>Eliminations: '+player.kills+'</b>';startBtn.textContent='PLAY AGAIN';}
 
 const fpsValueEl=document.querySelector('#fpsValue');
 let fpsFrameCount=0,fpsLastSample=performance.now();

@@ -42,3 +42,16 @@ PC / fullscreen performance update:
 - Distant bots use a lightweight character LOD model; nearby bots and the player retain the full animated character and textured rifle.
 - The camera far plane was reduced to avoid rendering unnecessary distant scene content.
 - Real-time shadows remain disabled and static scenery remains instanced for lower draw-call overhead.
+
+
+Larger battle royale update:
+- Match size increased from 20 to 32 AI rival bots (33 total combatants including the player).
+- Bots spawn evenly around the outer ring to spread out the opening engagements.
+- Existing distant-character LOD and adaptive render resolution remain enabled to help maintain performance.
+
+
+LATEST UPDATE
+- Added an in-game SETTINGS panel (available from the title/pause screen and HUD).
+- OLD GRAPHICS ON restores the simpler original look; OFF enables enhanced ground texture, foliage, shrubs, settlement trim, crates and barrels.
+- Graphics preference is saved in this browser.
+- Preserves the 32-bot match, PC/mobile selection, mobile joystick/actions, no-jump controls, weapon model and fullscreen adaptive resolution.
