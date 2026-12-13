@@ -221,3 +221,17 @@ FRIEND LOBBY UPDATE (redeploy server.js AND game.js together)
 - The 3D lobby now shows the other players standing next to you on their own pedestals, each wearing the skin they equipped. Friends come first (green ring and a star by their name); up to 4 others are shown.
 - The lobby status text lists "Friends here".
 - server.js (hello v5) now sends the lobby roster (name, skin, friend flag) with every lobby update. If the server is older, the lobby tells you to redeploy it.
+
+
+KEEPING FRIENDS AFTER THE HOST RESETS (external database)
+- Accounts and friend lists are saved in users.json next to server.js. Free hosts (Render free tier) wipe that disk on every restart/redeploy, so friends disappear.
+- To keep them, give the server a free Upstash Redis database. No code changes, no packages:
+  1. Create a free database at upstash.com (Redis, pick a region close to your server).
+  2. On the database page, open the REST API section and copy the REST URL (starts with https://) and the REST TOKEN.
+  3. On your host (Render: service > Environment) add two variables and save:
+       UPSTASH_REDIS_REST_URL    = the REST URL
+       UPSTASH_REDIS_REST_TOKEN  = the REST token
+     (KV_REST_API_URL / KV_REST_API_TOKEN also work.)
+  4. Open https://YOUR-SERVER/health : it must say "storage": "remote". The Friends panel shows the same status under your name.
+- Tested: with the database connected, the local file was deleted, the server restarted, and the accounts, friend list and #TAGs came back unchanged.
+- Accounts that were already lost before the database was connected cannot be recovered; add friends again once.

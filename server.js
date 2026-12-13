@@ -213,7 +213,10 @@ const send = (c, obj) => sendRaw(c, JSON.stringify(obj));
 // OFFLINE player's account disappear until they log in again. To keep accounts permanently on such hosts, also set
 // UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN (a free Upstash Redis database): the server then keeps a copy there.
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'users.json');
-const REMOTE_URL = (process.env.UPSTASH_REDIS_REST_URL || '').trim(), REMOTE_TOKEN = (process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+// External database for accounts + friend lists (so they survive a restart/redeploy of the host). Upstash Redis, REST API.
+// Accepted names: UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN (Upstash console) or KV_REST_API_URL / KV_REST_API_TOKEN (Vercel/Upstash integrations).
+const envFirst = (...k) => { for (const n of k) { const v = (process.env[n] || '').trim(); if (v) return v; } return ''; };
+const REMOTE_URL = envFirst('UPSTASH_REDIS_REST_URL', 'KV_REST_API_URL'), REMOTE_TOKEN = envFirst('UPSTASH_REDIS_REST_TOKEN', 'KV_REST_API_TOKEN');
 const REMOTE_KEY = 'dropzone:accounts';
 const MAX_USERS = 50000, MAX_FRIENDS = 50, MAX_PICK = 20, USER_RE = /^[A-Za-z0-9_.-]{3,16}$/;
 const WEEK_MS = 7 * 24 * 3600 * 1000, MAX_RENAMES = 3;
