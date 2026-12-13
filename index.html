@@ -77,6 +77,12 @@
    <div class="chunkScaleLabels"><span>MUTE</span><span>LOUD</span></div>
    <p id="musicDescription" class="graphicsDescription">Music plays in the lobby and stops when a match starts.</p>
   </div>
+  <div class="chunkSetting" id="sfxSetting">
+   <div class="chunkSettingHeading"><strong>SOUND EFFECTS VOLUME</strong><output id="sfxVolumeValue" for="sfxVolumeSlider">70%</output></div>
+   <input id="sfxVolumeSlider" class="chunkSlider" type="range" min="0" max="100" step="1" value="70" aria-label="Sound effects volume">
+   <div class="chunkScaleLabels"><span>MUTE</span><span>LOUD</span></div>
+   <p id="sfxDescription" class="graphicsDescription">Footsteps, gunshots, reloads, pickups and hits. Other players' sounds get quieter with distance.</p>
+  </div>
   <div class="chunkSetting" id="usernameSetting">
    <div class="chunkSettingHeading"><strong>USERNAME</strong></div>
    <div class="renameRow"><input id="renameInput" maxlength="16" placeholder="NEW USERNAME" autocomplete="off" spellcheck="false" aria-label="New username"><button id="renameBtn" type="button">CHANGE</button></div>

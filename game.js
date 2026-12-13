@@ -583,7 +583,7 @@ const holdButton=(id,down,up=()=>{})=>{const el=document.querySelector(id);el.ad
 holdButton('#fireTouch',()=>fireHeld=true,()=>fireHeld=false);holdButton('#sprintTouch',()=>keys.shift=true,()=>keys.shift=false);
 document.querySelector('#reloadTouch').addEventListener('pointerdown',e=>{e.preventDefault();reloadWeapon();});
 document.addEventListener('mousedown',e=>{if(e.button===0&&mouseLocked)fireHeld=true});document.addEventListener('mouseup',e=>{if(e.button===0)fireHeld=false});
-function reloadWeapon(){if(player.reload<=0&&player.ammo<player.maxAmmo){player.reload=1.25;showToast('RELOADING…')}}
+function reloadWeapon(){if(player.reload<=0&&player.ammo<player.maxAmmo){player.reload=1.25;showToast('RELOADING…');sfxReloadStart()}}
 
 // Spread the larger rival squad evenly around the outer ring.
 for(let i=0;i<BOT_COUNT;i++){let a=(i/BOT_COUNT)*Math.PI*2+rand(-.11,.11),r=rand(48*MAP_SCALE,86*MAP_SCALE),x=Math.sin(a)*r,z=Math.cos(a)*r;const group=makeCharacter(true,1+(i%(SKINS.length-1)));group.position.set(x,0,z);bots.push({group,pos:new THREE.Vector3(x,0,z),health:70,shield:rand(0,25),alive:true,fire:rand(.5,2.4),strafe:Math.random()<.5?-1:1,wander:rand(0,6.28),hitFlash:0,hitReact:0,fireAnim:0,target:null,targetHold:0,motionScratch:new THREE.Vector3(),dirScratch:new THREE.Vector3(),nextScratch:new THREE.Vector3(),strafeScratch:new THREE.Vector3()});}
@@ -608,14 +608,14 @@ function firePlayer(){
  ));
  const dir=playerBulletDirScratch.copy(aimPoint).sub(origin).normalize();
  if(!addBullet(origin,dir,'player',27))return;if(MP.active)mpSendShot(origin,dir);
- player.ammo--;player.cooldown=.115;player.fireAnim=1;
+ player.ammo--;player.cooldown=.115;player.fireAnim=1;sfxShotLocal();
 }
 const botShotOriginScratch=new THREE.Vector3(),botShotTargetScratch=new THREE.Vector3(),botShotDirectionScratch=new THREE.Vector3();
-function fireBot(bot,target){bot.fireAnim=1;const origin=botShotOriginScratch.copy(bot.pos).add(botShotHeightScratch.set(0,1.45,0));const targetPos=botShotTargetScratch.copy(target.pos).add(botShotTargetHeightScratch.set(0,target===player?1.2:1.35,0));targetPos.add(botShotSpreadScratch.set(rand(-.7,.7),rand(-.2,.2),rand(-.7,.7)));addBullet(origin,botShotDirectionScratch.copy(targetPos).sub(origin).normalize(),'bot',10,bot);}
+function fireBot(bot,target){bot.fireAnim=1;sfxShotAt(bot.pos.x,bot.pos.z);const origin=botShotOriginScratch.copy(bot.pos).add(botShotHeightScratch.set(0,1.45,0));const targetPos=botShotTargetScratch.copy(target.pos).add(botShotTargetHeightScratch.set(0,target===player?1.2:1.35,0));targetPos.add(botShotSpreadScratch.set(rand(-.7,.7),rand(-.2,.2),rand(-.7,.7)));addBullet(origin,botShotDirectionScratch.copy(targetPos).sub(origin).normalize(),'bot',10,bot);}
 const botShotHeightScratch=new THREE.Vector3(),botShotTargetHeightScratch=new THREE.Vector3(),botShotSpreadScratch=new THREE.Vector3();
-function applyDamage(target,amount){let rest=amount;if(target.shield>0){const used=Math.min(target.shield,rest);target.shield-=used;rest-=used}target.health-=rest;if(target===player){player.hitReact=.7;damageFlash=.35;document.querySelector('#damageflash').style.opacity='.9';} }
+function applyDamage(target,amount){let rest=amount;if(target.shield>0){const used=Math.min(target.shield,rest);target.shield-=used;rest-=used}target.health-=rest;if(target===player){sfxHurt();player.hitReact=.7;damageFlash=.35;document.querySelector('#damageflash').style.opacity='.9';} }
 function collideWorld(pos,radius){for(const o of nearbyObstacles(pos.x,pos.z)){const dx=pos.x-o.x,dz=pos.z-o.z,d2=dx*dx+dz*dz,min=radius+o.r;if(d2<min*min&&d2>.001){const d=Math.sqrt(d2);pos.x=o.x+dx/d*min;pos.z=o.z+dz/d*min}}const edge=PLAYABLE_EDGE,d=Math.hypot(pos.x,pos.z);if(d>edge){pos.x=pos.x/d*edge;pos.z=pos.z/d*edge}}
-function damageBot(bot,amount,byPlayer=false){let rest=amount;if(bot.shield>0){const u=Math.min(bot.shield,rest);bot.shield-=u;rest-=u}bot.health-=rest;bot.hitFlash=.12;bot.hitReact=.6;if(bot.health<=0&&bot.alive){bot.alive=false;scene.remove(bot.group);if(byPlayer){player.kills++;showToast('ELIMINATION!')}if(Math.random()<.7)makePickup(Math.random()<.55?'shield':'ammo',bot.pos.x,bot.pos.z);}}
+function damageBot(bot,amount,byPlayer=false){let rest=amount;if(bot.shield>0){const u=Math.min(bot.shield,rest);bot.shield-=u;rest-=u}bot.health-=rest;bot.hitFlash=.12;bot.hitReact=.6;if(bot.health<=0&&bot.alive){bot.alive=false;scene.remove(bot.group);if(byPlayer){player.kills++;showToast('ELIMINATION!');sfxKill()}if(Math.random()<.7)makePickup(Math.random()<.55?'shield':'ammo',bot.pos.x,bot.pos.z);}}
 function animateCharacter(group,dt,moveAmount,runFactor=0,fireKick=0,reloadBlend=0,strafe=0,hitReact=0){
  const rig=group.userData.rig;if(!rig)return;
  const moving=THREE.MathUtils.clamp(moveAmount,0,1);
@@ -624,6 +624,7 @@ function animateCharacter(group,dt,moveAmount,runFactor=0,fireKick=0,reloadBlend
  rig.reloadBlend=THREE.MathUtils.damp(rig.reloadBlend,reloadBlend,10,dt);
  rig.hitReact=Math.max(Math.max(0,rig.hitReact-dt*3.8),hitReact||0);
  const phase=rig.phase,blend=rig.moveBlend,run=THREE.MathUtils.clamp(runFactor,0,1);
+ const stepIdx=Math.floor(phase/Math.PI);if(stepIdx!==rig.stepIdx){if(rig.stepIdx!==undefined&&blend>.55)sfxFootstep(group,run);rig.stepIdx=stepIdx}
  const stride=Math.sin(phase)*blend;
  const lift=Math.max(0,Math.cos(phase*2));
  const bounce=lift*.065*blend*(.7+run*.45);
@@ -676,7 +677,7 @@ function updatePlayer(dt){
  animateCharacter(player.group,dt,moving?1:0,sprinting?1:0,player.fireAnim||0,player.reload>0?THREE.MathUtils.clamp(1-player.reload/1.25,0,1):0,lateral,player.hitReact||0);
  player.fireAnim=Math.max(0,(player.fireAnim||0)-dt*6);player.hitReact=Math.max(0,(player.hitReact||0)-dt*4);
  if(player.cooldown>0)player.cooldown-=dt;if(player.invuln>0)player.invuln-=dt;
- if(player.reload>0){player.reload-=dt;if(player.reload<=0){player.ammo=player.maxAmmo;showToast('RELOADED')}}
+ if(player.reload>0){player.reload-=dt;if(player.reload<=0){player.ammo=player.maxAmmo;showToast('RELOADED');sfxReloadEnd()}}
  if(fireHeld)firePlayer();
 }
 function updateBots(dt){
@@ -731,7 +732,7 @@ function updateBullets(dt){for(let i=activeBulletCount-1;i>=0;i--){const q=bulle
  for(let i=0;i<activeBulletCount;i++){const q=bullets[i];bulletDummy.position.copy(q.position);bulletDummy.scale.setScalar(1);bulletDummy.updateMatrix();bulletBatch.setMatrixAt(i,bulletDummy.matrix);bulletBatch.setColorAt(i,q.owner==='player'?bulletPlayerColor:bulletBotColor)}
  bulletBatch.count=activeBulletCount;bulletBatch.instanceMatrix.needsUpdate=true;if(bulletBatch.instanceColor)bulletBatch.instanceColor.needsUpdate=true;
 }
-function updatePickups(dt){const now=performance.now()*.002;for(const p of pickups){if(p.taken)continue;p.group.rotation.y+=dt*1.2;p.group.position.y=.72+Math.sin(now+p.x)*.12;if(Math.hypot(p.x-player.pos.x,p.z-player.pos.z)<1.7){if((p.type==='health'&&player.health>=100)||(p.type==='shield'&&player.shield>=100)||(p.type==='ammo'&&player.ammo>=player.maxAmmo))continue;if(MP.active){if(!p.pending){p.pending=true;mpSend({t:'pk',i:pickups.indexOf(p),k:p.type})}continue}p.taken=true;scene.remove(p.group);if(p.type==='health'){player.health=Math.min(100,player.health+28);showToast('HEALTH +28')}else if(p.type==='shield'){player.shield=Math.min(100,player.shield+28);showToast('SHIELD +28')}else{player.ammo=Math.min(player.maxAmmo,player.ammo+12);showToast('AMMO +12')}}}}
+function updatePickups(dt){const now=performance.now()*.002;for(const p of pickups){if(p.taken)continue;p.group.rotation.y+=dt*1.2;p.group.position.y=.72+Math.sin(now+p.x)*.12;if(Math.hypot(p.x-player.pos.x,p.z-player.pos.z)<1.7){if((p.type==='health'&&player.health>=100)||(p.type==='shield'&&player.shield>=100)||(p.type==='ammo'&&player.ammo>=player.maxAmmo))continue;if(MP.active){if(!p.pending){p.pending=true;mpSend({t:'pk',i:pickups.indexOf(p),k:p.type})}continue}p.taken=true;scene.remove(p.group);sfxPickup();if(p.type==='health'){player.health=Math.min(100,player.health+28);showToast('HEALTH +28')}else if(p.type==='shield'){player.shield=Math.min(100,player.shield+28);showToast('SHIELD +28')}else{player.ammo=Math.min(player.maxAmmo,player.ammo+12);showToast('AMMO +12')}}}}
 function updateZone(dt){if(MP.active){setZoneRadius(MP.zr);return}zone.elapsed+=dt;const progress=THREE.MathUtils.clamp((zone.elapsed-12)/zone.duration,0,1);const r=zone.startRadius-(zone.startRadius-zone.minRadius)*progress;setZoneRadius(r);if(Math.hypot(player.pos.x-zone.x,player.pos.z-zone.z)>zone.radius){zone.nextDamage-=dt;if(zone.nextDamage<=0){applyDamage(player,6);zone.nextDamage=1}}else zone.nextDamage=0;for(const b of bots){if(b.alive&&Math.hypot(b.pos.x,b.pos.z)>zone.radius&&Math.random()<dt*.65){b.health-=4;if(b.health<=0){b.alive=false;scene.remove(b.group)}}}}
 const cameraForwardFlatScratch=new THREE.Vector3(),cameraDesiredScratch=new THREE.Vector3(),cameraTargetScratch=new THREE.Vector3();
 function updateCamera(dt){const forward=cameraForwardFlatScratch.set(Math.sin(camYaw),0,-Math.cos(camYaw));const desired=cameraDesiredScratch.copy(player.pos).addScaledVector(forward,-8.5);desired.y+=3.9;camera.position.lerp(desired,1-Math.exp(-dt*7));const target=cameraTargetScratch.copy(player.pos);target.y+=1.55;target.addScaledVector(cameraForward(),12);camera.lookAt(target);}
@@ -893,22 +894,22 @@ function mpHandle(m){
    break;
   case 'shot':{
    mpTmpOrigin.set(m.o[0],m.o[1],m.o[2]);mpTmpDir.set(m.d[0],m.d[1],m.d[2]);
-   addBullet(mpTmpOrigin,mpTmpDir,'remote',0,null,m.s,m.i);
+   addBullet(mpTmpOrigin,mpTmpDir,'remote',0,null,m.s,m.i);sfxShotAt(m.o[0],m.o[2]);
    const r=MP.players.get(m.s);if(r)r.fire=1;break}
   case 'hp':
-   if(m.hp<player.health||m.sh<player.shield){player.hitReact=.7;damageFlash=.35;hud.damage.style.opacity='.9'}
+   if(m.hp<player.health||m.sh<player.shield){sfxHurt();player.hitReact=.7;damageFlash=.35;hud.damage.style.opacity='.9'}
    player.health=m.hp;player.shield=m.sh;break;
   case 'fix':player.pos.x=m.x;player.pos.z=m.z;break;
   case 'picked':{
    const p=pickups[m.i];
    if(p&&!p.taken){p.taken=true;scene.remove(p.group);
-    if(p.pending){if(p.type==='ammo'){player.ammo=Math.min(player.maxAmmo,player.ammo+12);showToast('AMMO +12')}else showToast(p.type==='health'?'HEALTH +28':'SHIELD +28')}}
+    if(p.pending){sfxPickup();if(p.type==='ammo'){player.ammo=Math.min(player.maxAmmo,player.ammo+12);showToast('AMMO +12')}else showToast(p.type==='health'?'HEALTH +28':'SHIELD +28')}}
    break}
   case 'kill':{
    MP.aliveCount=m.a;
    const r=MP.players.get(m.v);if(r){mpRemoveRemote(r);MP.players.delete(m.v)}
    if(m.v===MP.me)endMatch(false,'You finished <b>#'+m.place+'</b> of '+m.total+'.'+(m.kn?'<br>Eliminated by '+mpEsc(m.kn)+'.':''));
-   else if(m.k===MP.me){player.kills++;showToast('ELIMINATED '+m.vn)}
+   else if(m.k===MP.me){player.kills++;sfxKill();showToast('ELIMINATED '+m.vn)}
    else showToast(m.kn?m.kn+' ELIMINATED '+m.vn:m.vn+' WAS ELIMINATED');
    break}
   case 'end':{
@@ -1086,6 +1087,109 @@ const lobbyPartGeo=new THREE.BufferGeometry();lobbyPartGeo.setAttribute('positio
 lobbyScene.add(new THREE.Points(lobbyPartGeo,new THREE.PointsMaterial({color:0x8defff,size:.06,transparent:true,opacity:.8,depthWrite:false})));
 const lobbyNameEl=document.querySelector('#lobbyName'),lobbySkinNameEl=document.querySelector('#lobbySkinName');
 let lobbyChar=null,lobbySkin=-1,lobbyOn=false,lobbyTime=0,lobbyDrag=0,lobbyDragging=false,lobbyLastX=0,lobbyLayoutKey='';
+
+// ---------- Sound effects ----------
+// Everything is synthesized with the Web Audio API (noise bursts + short tones), so no audio files are needed.
+// Browsers only allow audio after a click / key press / tap, so the audio engine starts on the first one.
+let sfxCtx=null,sfxMaster=null,sfxNoise=null,sfxVolume=.7;
+const sfxShotTimes=[];
+try{const sv=localStorage.getItem('dropzoneSfxVolume');if(sv!==null&&sv!==''&&Number.isFinite(Number(sv)))sfxVolume=Math.min(1,Math.max(0,Number(sv)))}catch(e){}
+function sfxInit(){
+ if(sfxCtx){if(sfxCtx.state==='suspended')sfxCtx.resume().catch(()=>{});return sfxCtx}
+ const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
+ try{sfxCtx=new AC()}catch(e){return null}
+ sfxMaster=sfxCtx.createGain();sfxMaster.gain.value=sfxVolume;
+ const comp=sfxCtx.createDynamicsCompressor();comp.threshold.value=-16;comp.knee.value=12;comp.ratio.value=6; // keeps a firefight from clipping
+ sfxMaster.connect(comp);comp.connect(sfxCtx.destination);
+ const len=sfxCtx.sampleRate,buf=sfxCtx.createBuffer(1,len,sfxCtx.sampleRate),d=buf.getChannelData(0);
+ for(let i=0;i<len;i++)d[i]=Math.random()*2-1;sfxNoise=buf; // one second of white noise shared by every effect
+ return sfxCtx;
+}
+['pointerdown','mousedown','keydown','touchstart','touchend','click'].forEach(ev=>addEventListener(ev,sfxInit,{passive:true,capture:true}));
+function sfxReady(){return !!sfxCtx&&sfxCtx.state==='running'&&sfxVolume>0}
+// Output chain for one sound: gain (+ optional lowpass for distance) -> stereo pan -> master.
+function sfxOut(vol,pan=0,dull=0){
+ const g=sfxCtx.createGain();g.gain.value=vol;let last=g;
+ if(dull>0.02){const f=sfxCtx.createBiquadFilter();f.type='lowpass';f.frequency.value=14000*(1-dull)+700*dull;last.connect(f);last=f}
+ if(pan&&sfxCtx.createStereoPanner){const p=sfxCtx.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,pan));last.connect(p);last=p}
+ last.connect(sfxMaster);return g;
+}
+function sfxBurst(out,t,dur,type,f0,f1,q,vol){ // filtered noise burst with a fast decay
+ const s=sfxCtx.createBufferSource();s.buffer=sfxNoise;
+ const f=sfxCtx.createBiquadFilter();f.type=type;f.Q.value=q;f.frequency.setValueAtTime(f0,t);if(f1)f.frequency.exponentialRampToValueAtTime(f1,t+dur);
+ const g=sfxCtx.createGain();g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+ s.connect(f);f.connect(g);g.connect(out);s.start(t,Math.random()*.5,dur+.03);
+}
+function sfxTone(out,t,type,f0,f1,dur,vol){ // oscillator with a pitch glide and fast decay
+ const o=sfxCtx.createOscillator();o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(Math.max(1,f1),t+dur);
+ const g=sfxCtx.createGain();g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+ o.connect(g);g.connect(out);o.start(t);o.stop(t+dur+.03);
+}
+const sfxVar=()=>.9+Math.random()*.2; // small random pitch change so repeats do not sound identical
+function sfxShot(vol,pan,dull){
+ const t=sfxCtx.currentTime,o=sfxOut(vol,pan,dull),v=sfxVar();
+ sfxBurst(o,t,.05,'highpass',2200*v,0,.7,.9);          // sharp crack
+ sfxBurst(o,t,.18,'bandpass',1100*v,260,.9,.75);       // body of the blast
+ sfxTone(o,t,'sine',170*v,42,.16,.95);                 // low thump
+ sfxBurst(o,t+.03,.32,'lowpass',900,180,.6,.22);       // short tail
+}
+function sfxFootstepSound(vol,pan,dull){
+ const t=sfxCtx.currentTime,o=sfxOut(vol,pan,dull),v=sfxVar();
+ sfxBurst(o,t,.08,'lowpass',520*v,160,.8,.9);          // soft ground crunch
+ sfxTone(o,t,'sine',95*v,48,.07,.55);                  // weight of the step
+ sfxBurst(o,t+.01,.035,'highpass',3000,0,.5,.16);      // tiny grit
+}
+function sfxReloadStart(){
+ if(!sfxReady())return;const t=sfxCtx.currentTime,o=sfxOut(.55);
+ sfxBurst(o,t,.04,'bandpass',2600,1800,6,.7);sfxTone(o,t,'square',900,420,.035,.12); // magazine release
+ sfxBurst(o,t+.16,.05,'bandpass',1500,900,4,.6);sfxTone(o,t+.16,'sine',260,140,.06,.35); // mag slides out
+}
+function sfxReloadEnd(){
+ if(!sfxReady())return;const t=sfxCtx.currentTime,o=sfxOut(.6);
+ sfxTone(o,t,'sine',240,110,.09,.7);sfxBurst(o,t,.05,'bandpass',1200,700,3,.6);      // magazine seats
+ sfxBurst(o,t+.15,.04,'highpass',2400,0,.8,.6);sfxTone(o,t+.15,'square',700,300,.04,.14); // bolt forward
+}
+function sfxHurt(){
+ if(!sfxReady())return;const t=sfxCtx.currentTime,o=sfxOut(.8);
+ sfxBurst(o,t,.2,'lowpass',900,200,.7,.9);sfxTone(o,t,'sine',130,55,.22,.85);
+}
+function sfxPickup(){
+ if(!sfxReady())return;const t=sfxCtx.currentTime,o=sfxOut(.5);
+ sfxTone(o,t,'sine',660,660,.1,.5);sfxTone(o,t+.08,'sine',990,990,.16,.5);
+}
+function sfxKill(){
+ if(!sfxReady())return;const t=sfxCtx.currentTime,o=sfxOut(.55);
+ sfxTone(o,t,'triangle',784,784,.14,.55);sfxTone(o,t+.09,'triangle',1175,1175,.22,.55);
+}
+function sfxShotLocal(){if(sfxReady())sfxShot(.8,0,0)}
+// Sounds made by other characters: quieter, duller and panned by where they are relative to the camera.
+function sfxSpatial(x,z,range,play,base){
+ const dx=x-player.pos.x,dz=z-player.pos.z,d=Math.hypot(dx,dz);if(d>range)return;
+ const near=1-d/range,vol=base*near*near*(d<4?1:.92);
+ const pan=d>2?((dx*Math.cos(camYaw)+dz*Math.sin(camYaw))/d)*.85:0;
+ play(vol,pan,Math.min(1,d/range));
+}
+function sfxShotAt(x,z){
+ if(!sfxReady())return;
+ const now=performance.now();while(sfxShotTimes.length&&now-sfxShotTimes[0]>150)sfxShotTimes.shift();
+ if(sfxShotTimes.length>=10)return;sfxShotTimes.push(now); // in a big fight, skip the extras instead of making noise
+ sfxSpatial(x,z,150,sfxShot,.95);
+}
+function sfxFootstep(group,run){
+ if(!sfxReady())return;
+ if(group===player.group){sfxFootstepSound(.42+run*.2,0,0);return}
+ sfxSpatial(group.position.x,group.position.z,34,sfxFootstepSound,.6+run*.2);
+}
+const sfxSlider=document.querySelector('#sfxVolumeSlider'),sfxValueEl=document.querySelector('#sfxVolumeValue');
+function applySfxVolume(save=true){
+ sfxVolume=Math.min(1,Math.max(0,sfxVolume));const pct=Math.round(sfxVolume*100);
+ sfxSlider.value=String(pct);sfxValueEl.textContent=pct===0?'MUTED':pct+'%';
+ if(sfxMaster)sfxMaster.gain.value=sfxVolume;
+ if(save){try{localStorage.setItem('dropzoneSfxVolume',String(sfxVolume))}catch(e){}}
+}
+sfxSlider.addEventListener('input',()=>{sfxVolume=Number(sfxSlider.value)/100;applySfxVolume(true)});
+sfxSlider.addEventListener('change',()=>{sfxInit();if(sfxReady())sfxShot(.7,0,0)}); // preview when you let go of the slider
+applySfxVolume(false);
 
 // ---------- Lobby music ----------
 // Plays only on the lobby / title / game-over screen and stops (with a short fade) when a match starts.

@@ -235,3 +235,10 @@ KEEPING FRIENDS AFTER THE HOST RESETS (external database)
   4. Open https://YOUR-SERVER/health : it must say "storage": "remote". The Friends panel shows the same status under your name.
 - Tested: with the database connected, the local file was deleted, the server restarted, and the accounts, friend list and #TAGs came back unchanged.
 - Accounts that were already lost before the database was connected cannot be recovered; add friends again once.
+
+
+SOUND EFFECTS UPDATE
+- Footsteps (walk and sprint) for you, bots and other players; gunshots; reload sounds; getting hurt; pickups; elimination chime.
+- All sounds are synthesized with the Web Audio API, so no audio files are needed.
+- Other characters' sounds are panned left/right and get quieter and duller with distance (shots carry much farther than footsteps).
+- New SOUND EFFECTS VOLUME slider in Settings (saved in the browser). Audio starts on the first click / key press / tap, as browsers require.
