@@ -1047,9 +1047,12 @@ function botHoldStep(b,dt){ // waiting in a bunker hall: passive (no AI, no shoo
  b.pos.y=BY;b.group.matrixWorldAutoUpdate=true;if(b.group.userData.lowLod)setBotLOD(b.group,false);
  let moving=0;
  if(b.startT<=0){
-  const dx=tx-b.hall[0],dz=tz-b.hall[1],d=Math.hypot(dx,dz);
+  if(!b.path){ // bots on the far side of the track walk round the tail of the train (it stops x>=14) instead of through it
+   b.path=[];const lz=b.hall[1]-cz;if(lz<0&&b.hall[0]>4){b.path.push([0,cz-7]);b.path.push([0,cz+7])}b.path.push([tx,tz])}
+  const wp=b.path[0],last=b.path.length===1,dx=wp[0]-b.hall[0],dz=wp[1]-b.hall[1],d=Math.hypot(dx,dz);
   b.walkT=(b.walkT||0)+dt;
-  if(d<1.2||b.walkT>45){botRelease(b);return} // arrived (or stuck for too long): teleport
+  if(d<(last?1.2:1.5)){if(last){botRelease(b);return}b.path.shift();return}
+  if(b.walkT>60){botRelease(b);return} // stuck for too long: teleport
   const sp=5.2,nx=b.hall[0]+dx/d*sp*dt,nz=b.hall[1]+dz/d*sp*dt,tmp=botHoldTmp.set(nx,BY,nz);bunkerCollide(tmp,.6);
   b.hall[0]=tmp.x;b.hall[1]=tmp.z;moving=1;
   const ty=Math.atan2(-dx,-dz),dy=Math.atan2(Math.sin(ty-b.group.rotation.y),Math.cos(ty-b.group.rotation.y));b.group.rotation.y+=dy*Math.min(1,dt*10);
