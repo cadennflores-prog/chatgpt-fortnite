@@ -53,10 +53,12 @@ const STATIC = { '/': 'index.html', '/index.html': 'index.html', '/style.css': '
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mp3': 'audio/mpeg' };
 
 const connections = new Map(); // id -> connection
-const lobby = new Set();
+const lobby = new Set();    // normal online lobby
+const lobbyR = new Set();   // RANKED online lobby: signed-in players only, humans only (no bot fill), separate queue
+lobby.at = 0; lobbyR.at = 0; lobbyR.ranked = true; // .at = countdown deadline of that lobby
 const matches = new Set();
 const ipCounts = new Map();
-let lobbyStartAt = 0, nextId = 1, nextMatchId = 1;
+let nextId = 1, nextMatchId = 1;
 
 
 // Audio needs HTTP Range support (Safari/iOS refuse to play without it, and looping seeks back to the start).
@@ -86,7 +88,7 @@ const server = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0];
   if (url === '/health') {
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, connected: connections.size, lobby: lobby.size, matches: matches.size, accounts: users.size, storage: storageMode() }));
+    res.end(JSON.stringify({ ok: true, connected: connections.size, lobby: lobby.size, ranked: lobbyR.size, matches: matches.size, accounts: users.size, storage: storageMode() }));
     return;
   }
   const file = STATIC[url];
@@ -143,7 +145,7 @@ function onConnect(socket, ip) {
   });
   socket.on('error', () => {});
   socket.on('close', () => onDisconnect(c));
-  send(c, { t: 'hello', id: c.id, v: 5 }); // v5 = lobby roster (names + skins + friend flags), v2 = honours the chosen skin, v3 = accounts + friends, v4 = account ids, shared names, friend picker
+  send(c, { t: 'hello', id: c.id, v: 7 }); // v7 = ranked online lobby + server-side rank points, v6 = lobby invites, v5 = lobby roster (names + skins + friend flags), v2 = honours the chosen skin, v3 = accounts + friends, v4 = account ids, shared names, friend picker
 }
 
 function parseFrames(c) {
@@ -245,14 +247,14 @@ function loadData(d) {
   for (const [k, u] of Object.entries(raw)) {
     if (!u || typeof u.name !== 'string' || typeof u.th !== 'string') continue;
     const id = ref(k);
-    const acc = { id, name: u.name, th: u.th, friends: refs(u.friends), inc: refs(u.inc), out: refs(u.out), changes: Array.isArray(u.changes) ? u.changes.filter(Number.isFinite) : [] };
+    const acc = { id, name: u.name, th: u.th, rp: Number.isFinite(u.rp) ? Math.max(0, Math.floor(u.rp)) : 0, friends: refs(u.friends), inc: refs(u.inc), out: refs(u.out), changes: Array.isArray(u.changes) ? u.changes.filter(Number.isFinite) : [] };
     users.set(id, acc); byToken.set(acc.th, id); indexName(acc);
   }
   for (const u of users.values()) for (const s of [u.friends, u.inc, u.out]) for (const x of [...s]) if (!users.has(x)) s.delete(x);
 }
 function snapshot() {
   const o = {};
-  for (const [id, u] of users) o[id] = { name: u.name, th: u.th, friends: [...u.friends], inc: [...u.inc], out: [...u.out], changes: u.changes || [] };
+  for (const [id, u] of users) o[id] = { name: u.name, th: u.th, rp: u.rp || 0, friends: [...u.friends], inc: [...u.inc], out: [...u.out], changes: u.changes || [] };
   return JSON.stringify({ v: 2, users: o });
 }
 try { loadData(JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); console.log(`Loaded ${users.size} accounts from ${DATA_FILE}`); } catch (e) { /* first run */ }
@@ -272,7 +274,7 @@ function mergeData(d) {
   let added = 0;
   for (const [id, u] of Object.entries(d.users)) {
     if (!u || typeof u.name !== 'string' || typeof u.th !== 'string' || byToken.has(u.th) || usedIds.has(id)) continue;
-    const acc = { id, name: u.name, th: u.th, friends: new Set(), inc: new Set(), out: new Set(), changes: Array.isArray(u.changes) ? u.changes.filter(Number.isFinite) : [] };
+    const acc = { id, name: u.name, th: u.th, rp: Number.isFinite(u.rp) ? Math.max(0, Math.floor(u.rp)) : 0, friends: new Set(), inc: new Set(), out: new Set(), changes: Array.isArray(u.changes) ? u.changes.filter(Number.isFinite) : [] };
     usedIds.add(id); users.set(id, acc); byToken.set(acc.th, id); indexName(acc); added++;
   }
   for (const [id, u] of Object.entries(d.users)) {
@@ -344,22 +346,55 @@ function presence(id) { // connections that are closing or already gone never co
   for (const c of set) {
     if (c.closing || c.gone) continue;
     if (c.state === 'playing') return 'match';
-    if (c.state === 'queued') s = 'lobby'; else if (s === 'offline') s = 'online';
+    if (c.state === 'queued') s = c.lobby === lobbyR ? 'rlobby' : 'lobby'; else if (s === 'offline') s = 'online';
   }
   return s;
 }
 function friendsMsg(id) {
-  const u = users.get(id), rank = { match: 0, lobby: 1, online: 2, offline: 3 }, has = k => users.has(k);
+  const u = users.get(id), rank = { match: 0, rlobby: 1, lobby: 1, online: 2, offline: 3 }, has = k => users.has(k);
   const list = [...u.friends].filter(has).map(k => ({ ...brief(k), s: presence(k) })).sort((a, b) => rank[a.s] - rank[b.s] || a.n.localeCompare(b.n));
   const ch = recentChanges(u);
-  return JSON.stringify({ t: 'friends', me: u.name, tag: tagOf(id), list, inc: [...u.inc].filter(has).map(brief), out: [...u.out].filter(has).map(brief), left: Math.max(0, MAX_RENAMES - ch.length), nextIn: ch.length >= MAX_RENAMES ? Math.max(0, ch[0] + WEEK_MS - Date.now()) : 0 });
+  return JSON.stringify({ t: 'friends', me: u.name, tag: tagOf(id), rp: u.rp || 0, list, inc: [...u.inc].filter(has).map(brief), out: [...u.out].filter(has).map(brief), left: Math.max(0, MAX_RENAMES - ch.length), nextIn: ch.length >= MAX_RENAMES ? Math.max(0, ch[0] + WEEK_MS - Date.now()) : 0 });
 }
 function pushFriends(id) {
   const set = byUser.get(id); if (!set || !users.has(id)) return;
   let msg = null;
   for (const c of set) if (c.soc) { msg = msg || friendsMsg(id); sendRaw(c, msg); }
 }
-function notifyPresence(id) { const u = users.get(id); if (u) for (const fk of u.friends) pushFriends(fk); }
+function notifyPresence(id) {
+  const u = users.get(id); if (!u) return;
+  if (invites.has(id) && !['lobby', 'rlobby'].includes(presence(id))) revokeInvites(id); // inviter left the lobby (or started a match / went offline): the invites expire
+  for (const fk of u.friends) pushFriends(fk);
+}
+
+// Lobby invites. There is one shared online lobby, so "invite" = ask an ONLINE friend to join the lobby you are in.
+// The inviter must be in the lobby; the friend must be online and not already in a lobby/match. Invites vanish when the inviter leaves.
+const INVITE_COOLDOWN_MS = 5000;
+const invites = new Map();    // inviter id -> Set of invited account ids
+const inviteSent = new Map(); // 'from:to' -> time of the last invite (anti-spam)
+function sendToUser(id, obj) { const set = byUser.get(id); if (!set) return; const msg = JSON.stringify(obj); for (const c of set) if (c.soc) sendRaw(c, msg); }
+function revokeInvites(id) {
+  const to = invites.get(id); invites.delete(id);
+  if (to) for (const t of to) sendToUser(t, { t: 'invite_end', id });
+}
+function onInvite(c, m) {
+  if (!c.user) return;
+  const me = users.get(c.user), other = users.get(String(m.id || '')), fb = (ok, text) => send(c, { t: 'fmsg', ok, m: text });
+  if (!other || !me.friends.has(other.id)) return fb(false, 'You can only invite friends.');
+  const myPs = presence(me.id);
+  if (myPs !== 'lobby' && myPs !== 'rlobby') return fb(false, 'Join the online lobby first (press MULTIPLAYER), then invite your friends.');
+  const ps = presence(other.id);
+  if (ps === 'offline') return fb(false, other.name + ' is offline.');
+  if (ps === 'lobby' || ps === 'rlobby') return fb(false, other.name + ' is already in the lobby.');
+  if (ps === 'match') return fb(false, other.name + ' is in a match.');
+  const key = me.id + ':' + other.id, now = Date.now();
+  if (now - (inviteSent.get(key) || 0) < INVITE_COOLDOWN_MS) return fb(false, 'You just invited ' + other.name + '. Wait a few seconds.');
+  inviteSent.set(key, now);
+  if (!invites.has(me.id)) invites.set(me.id, new Set());
+  invites.get(me.id).add(other.id);
+  sendToUser(other.id, { t: 'invite', id: me.id, n: me.name, g: tagOf(me.id), r: myPs === 'rlobby' ? 1 : 0 });
+  fb(true, 'Invite sent to ' + other.name + '.');
+}
 const pres = c => { if (c.user) notifyPresence(c.user); };
 
 function onAuth(c, m) {
@@ -371,13 +406,13 @@ function onAuth(c, m) {
   if (!u) { // first time this token is seen (or the server lost its data): create an account with the chosen name
     if (!USER_RE.test(name)) { send(c, { t: 'auth_fail', r: 'invalid' }); return; }
     if (users.size >= MAX_USERS || regLimited(c.ip)) { send(c, { t: 'auth_fail', r: 'full' }); return; }
-    id = newId(); u = { id, name, th, friends: new Set(), inc: new Set(), out: new Set(), changes: [] };
+    id = newId(); u = { id, name, th, rp: 0, friends: new Set(), inc: new Set(), out: new Set(), changes: [] };
     users.set(id, u); byToken.set(th, id); indexName(u); saveUsers(); created = true;
   }
   c.user = id; c.soc = !!m.soc;
   if (!byUser.has(id)) byUser.set(id, new Set());
   byUser.get(id).add(c);
-  send(c, { t: 'auth_ok', name: u.name, id, tag: tagOf(id), store: storageMode(), fresh: created ? 1 : 0 });
+  send(c, { t: 'auth_ok', name: u.name, id, tag: tagOf(id), store: storageMode(), fresh: created ? 1 : 0, rp: u.rp || 0 });
   if (c.soc) pushFriends(id);
   notifyPresence(id);
 }
@@ -477,20 +512,23 @@ function dispatch(c, m, now) {
       if (!name) name = 'Player' + c.id;
       const sk = Number(m.skin); // cosmetic only: any valid skin index is allowed
       c.pref = Number.isInteger(sk) && sk >= 0 && sk <= 20 ? sk : -1;
-      c.name = name; c.state = 'queued'; c.vote = null;
-      lobby.add(c);
+      const S = m.ranked ? lobbyR : lobby;
+      if (S.ranked && !c.user) { send(c, { t: 'lobby_err', m: 'Ranked needs a username: claim one in the Friends panel first.' }); return; }
+      c.name = name; c.state = 'queued'; c.vote = null; c.lobby = S;
+      S.add(c);
       pres(c);
-      updateLobby();
+      updateLobby(S);
       break;
     }
     case 'leave':
-      if (c.state === 'queued') { lobby.delete(c); c.state = 'idle'; send(c, { t: 'left' }); pres(c); updateLobby(); }
+      if (c.state === 'queued') { const S = c.lobby || lobby; S.delete(c); c.state = 'idle'; send(c, { t: 'left' }); pres(c); updateLobby(S); }
       break;
     case 'vote': // lobby vote: fill empty slots with bots? true = yes, false = no, null = clear
-      if (c.state === 'queued') { c.vote = m.v === true ? true : m.v === false ? false : null; updateLobby(); }
+      if (c.state === 'queued' && c.lobby !== lobbyR) { c.vote = m.v === true ? true : m.v === false ? false : null; updateLobby(c.lobby); }
       break;
     case 'auth': onAuth(c, m); break;
     case 'rename': onRename(c, m); break;
+    case 'finvite': onInvite(c, m); break;
     case 'fadd': case 'faccept': case 'fdecline': case 'fremove': onFriend(c, m); break;
     case 'st': onState(c, m, now); break;
     case 'shoot': onShoot(c, m, now); break;
@@ -500,38 +538,50 @@ function dispatch(c, m, now) {
 }
 
 // ---------- lobby / matchmaking ----------
-function votes() { let y = 0, n = 0; for (const c of lobby) { if (c.vote === true) y++; else if (c.vote === false) n++; } return { y, n }; }
-// Bots fill the empty slots when more lobby players voted YES than NO.
-function botsPass() { const v = votes(); return v.y > 0 && v.y > v.n; }
-function canStart() { return lobby.size >= MIN_PLAYERS || (lobby.size >= 1 && lobby.size < BOT_FILL_TO && botsPass()); }
-function lobbyInfo(to) {
-  const v = votes();
+function votes(S) { let y = 0, n = 0; for (const c of S) { if (c.vote === true) y++; else if (c.vote === false) n++; } return { y, n }; }
+// Bots fill the empty slots when more lobby players voted YES than NO. The ranked lobby never uses bots.
+function botsPass(S) { if (S.ranked) return false; const v = votes(S); return v.y > 0 && v.y > v.n; }
+function canStart(S) { return S.size >= MIN_PLAYERS || (!S.ranked && S.size >= 1 && S.size < BOT_FILL_TO && botsPass(S)); }
+function lobbyInfo(to, S) {
+  const v = votes(S);
   // roster for the 3D lobby: name, skin and whether that player is one of the recipient's friends
   const fr = to && to.user && users.get(to.user) ? users.get(to.user).friends : null;
-  const p = [...lobby].slice(0, MAX_PLAYERS).map(c => ({ i: c.id, n: c.name, s: c.pref >= 0 ? c.pref : 0, f: fr && c.user && fr.has(c.user) ? 1 : 0, me: c === to ? 1 : 0 }));
-  return { t: 'lobby', n: lobby.size, max: MAX_PLAYERS, min: MIN_PLAYERS, in: lobbyStartAt ? Math.max(0, Math.ceil((lobbyStartAt - Date.now()) / 1000)) : -1, yb: v.y, nb: v.n, bots: botsPass() ? 1 : 0, fill: BOT_FILL_TO, p };
+  const p = [...S].slice(0, MAX_PLAYERS).map(c => ({ i: c.id, n: c.name, s: c.pref >= 0 ? c.pref : 0, f: fr && c.user && fr.has(c.user) ? 1 : 0, me: c === to ? 1 : 0 }));
+  return { t: 'lobby', n: S.size, max: MAX_PLAYERS, min: MIN_PLAYERS, in: S.at ? Math.max(0, Math.ceil((S.at - Date.now()) / 1000)) : -1, yb: v.y, nb: v.n, bots: botsPass(S) ? 1 : 0, fill: BOT_FILL_TO, rk: S.ranked ? 1 : 0, p };
 }
-function broadcastLobby() { for (const c of lobby) sendRaw(c, JSON.stringify(lobbyInfo(c))); }
-function updateLobby() {
-  if (lobby.size >= MAX_PLAYERS) { launchMatch(); return; }
-  if (canStart()) { if (!lobbyStartAt) lobbyStartAt = Date.now() + LOBBY_COUNTDOWN_MS; }
-  else lobbyStartAt = 0;
-  broadcastLobby();
+function broadcastLobby(S) { for (const c of S) sendRaw(c, JSON.stringify(lobbyInfo(c, S))); }
+function updateLobby(S) {
+  if (S.size >= MAX_PLAYERS) { launchMatch(S); return; }
+  if (canStart(S)) { if (!S.at) S.at = Date.now() + LOBBY_COUNTDOWN_MS; }
+  else S.at = 0;
+  broadcastLobby(S);
 }
 
-function launchMatch() {
-  const withBots = botsPass();
-  const list = [...lobby].slice(0, MAX_PLAYERS);
-  lobby.clear(); lobbyStartAt = 0;
+// Ranked online: rank points (RP) live on the ACCOUNT on the server, so they cannot be edited in the browser.
+// Placement decides it: win +35, top quarter +15, top half +5, otherwise -10, plus +2 per elimination. Never below 0.
+function awardRank(m, c, place) {
+  if (!m.ranked || !c.user || c.ranked) return;
+  const u = users.get(c.user); if (!u) return;
+  c.ranked = true; // only once per match
+  const d = (place === 1 ? 35 : place <= Math.ceil(m.total * 0.25) ? 15 : place <= Math.ceil(m.total * 0.5) ? 5 : -10) + c.kills * 2;
+  const before = u.rp || 0; u.rp = Math.max(0, before + d); saveUsers();
+  send(c, { t: 'rank', rp: u.rp, d: u.rp - before, place, total: m.total, k: c.kills });
+  pushFriends(u.id);
+}
+
+function launchMatch(S) {
+  const withBots = botsPass(S);
+  const list = [...S].slice(0, MAX_PLAYERS);
+  S.clear(); S.at = 0;
   if (!list.length) return;
   const nb = withBots ? Math.max(0, BOT_FILL_TO - list.length) : 0, total = list.length + nb, t = Date.now();
-  const m = { id: nextMatchId++, players: new Map(), bots: new Map(), t0: t, alive: total, humansAlive: list.length, total, claimed: new Set(), shots: new Map(), ended: false, lastStorm: t, lastTick: t };
+  const m = { ranked: !!S.ranked, id: nextMatchId++, players: new Map(), bots: new Map(), t0: t, alive: total, humansAlive: list.length, total, claimed: new Set(), shots: new Map(), ended: false, lastStorm: t, lastTick: t };
   const base = Math.random() * Math.PI * 2, slots = Array.from({ length: total }, (_, i) => i);
   for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
   const spawn = k => { const a = base + (slots[k] / total) * Math.PI * 2 + (Math.random() - 0.5) * 0.25, r = 70 + Math.random() * 40; return [Math.sin(a) * r, Math.cos(a) * r]; };
   list.forEach((c, i) => {
     const [x, z] = spawn(i);
-    Object.assign(c, { match: m, state: 'playing', alive: true, hp: 100, sh: 50, kills: 0, x, z, yaw: 0, flags: 0, lastSt: m.t0, lastShot: 0, violations: 0, skin: c.pref >= 0 ? c.pref : 1 + (i % 20) });
+    Object.assign(c, { ranked: false, place: 0, match: m, state: 'playing', alive: true, hp: 100, sh: 50, kills: 0, x, z, yaw: 0, flags: 0, lastSt: m.t0, lastShot: 0, violations: 0, skin: c.pref >= 0 ? c.pref : 1 + (i % 20) });
     m.players.set(c.id, c);
   });
   for (let k = 0; k < nb; k++) {
@@ -633,8 +683,10 @@ function damage(m, v, amount, killer) {
 function kill(m, v, killer) {
   if (!v.alive) return;
   v.alive = false; m.alive--; if (!v.isBot) m.humansAlive--;
+  v.place = m.alive + 1;
   if (killer && killer !== v) killer.kills++;
   broadcast(m, { t: 'kill', v: v.id, vn: v.name, k: killer && killer !== v ? killer.id : 0, kn: killer && killer !== v ? killer.name : '', a: m.alive, place: m.alive + 1, total: m.total });
+  if (!v.isBot) awardRank(m, v, v.place);
   if (m.alive <= 1 || m.humansAlive <= 0) endMatch(m);
 }
 
@@ -642,6 +694,7 @@ function endMatch(m) {
   if (m.ended) return;
   m.ended = true;
   const winner = [...m.players.values(), ...m.bots.values()].find(c => c.alive);
+  if (winner && !winner.isBot) awardRank(m, winner, 1);
   broadcast(m, { t: 'end', w: winner ? winner.id : 0, wn: winner ? winner.name : '' });
   for (const c of m.players.values()) { c.state = 'idle'; c.match = null; c.alive = false; pres(c); }
   matches.delete(m);
@@ -779,17 +832,20 @@ function onDisconnect(c) {
   if (c.user) { const set = byUser.get(c.user); if (set) { set.delete(c); if (!set.size) byUser.delete(c.user); } notifyPresence(c.user); }
   const n = (ipCounts.get(c.ip) || 1) - 1;
   if (n <= 0) ipCounts.delete(c.ip); else ipCounts.set(c.ip, n);
-  if (lobby.delete(c)) updateLobby();
+  for (const S of [lobby, lobbyR]) if (S.delete(c)) updateLobby(S);
   if (c.match && !c.match.ended && c.alive) kill(c.match, c, null); // leaving = eliminated
 }
 
 setInterval(() => { for (const m of [...matches]) matchTick(m); }, 1000 / TICK_HZ);
 setInterval(() => { // 1 Hz: lobby countdown
-  if (lobbyStartAt && Date.now() >= lobbyStartAt && canStart()) launchMatch();
-  else if (lobby.size) broadcastLobby();
+  for (const S of [lobby, lobbyR]) {
+    if (S.at && Date.now() >= S.at && canStart(S)) launchMatch(S);
+    else if (S.size) broadcastLobby(S);
+  }
 }, 1000);
 setInterval(() => { // re-send every friend list so presence can never stay stale (e.g. after a missed update)
   for (const id of [...byUser.keys()]) pushFriends(id);
+  const now = Date.now(); for (const [k, t] of inviteSent) if (now - t > 60000) inviteSent.delete(k);
 }, PRESENCE_REFRESH_MS).unref();
 setInterval(() => { // keep-alive: drop silent connections
   const now = Date.now();

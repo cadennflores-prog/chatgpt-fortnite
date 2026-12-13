@@ -268,3 +268,7 @@ body.lobbyMode #inviteBox.show{display:flex;align-items:center;gap:10px;position
 
 /* ranked (solo vs smarter bots) */
 #rankedBtn{margin:12px auto 0;background:linear-gradient(90deg,#b04bff,#ff5a8a);color:#fff;border:1px solid #ffffff55;box-shadow:0 8px 28px #b04bff55;letter-spacing:.14em;font-size:14px}
+
+/* ranked online */
+#rankedMpBtn{margin:10px auto 0;background:linear-gradient(90deg,#7b5cff,#ff5a8a);color:#fff;border:1px solid #ffffff55;box-shadow:0 8px 28px #7b5cff55;letter-spacing:.12em;font-size:14px}
+.s-rlobby{background:#b04bff}

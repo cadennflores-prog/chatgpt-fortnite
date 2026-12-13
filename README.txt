@@ -279,3 +279,14 @@ MOBILE AIM ASSIST UPDATE (game.js and index.html only)
 - While you hold FIRE, your aim is gently pulled toward an enemy that is already close to your crosshair (about 6 degrees), within 55 units and with a clear line of sight. It is deliberately weak: it will not snap to targets or aim for you.
 - It works in SOLO and RANKED matches against bots. It is off in online multiplayer so mobile players have no edge over other humans.
 - To tune: AIM_CONE (size of the assist cone), AIM_RANGE and AIM_PULL (pull strength) just above aimAssistUpdate() in game.js.
+
+
+RANKED ONLINE UPDATE (redeploy server.js, game.js, index.html AND style.css together; server.js says hello v7)
+- New RANKED ONLINE button under MULTIPLAYER. It needs a username (claim one in the Friends panel). The old solo button is now called RANKED VS BOTS (its points stay in the browser).
+- Ranked online is a separate lobby from normal MULTIPLAYER: real players only (no bot fill, no bot vote), same minimum player count and countdown. Normal and ranked players never end up in the same match.
+- Rank points (RP) are stored on your ACCOUNT on the server (users.json / the Upstash database), so they cannot be edited in the browser. Placement decides it:
+  win +35, top 25% +15, top 50% +5, otherwise -10, plus +2 per elimination. RP never drops below 0. Leaving a match counts as being eliminated.
+- Tiers (same as solo ranked): Bronze 0, Silver 100, Gold 250, Platinum 450, Diamond 700, Champion 1000. The button shows your tier and RP; the game-over screen shows your place and RP change.
+- Friends: a friend in a ranked lobby shows "IN RANKED LOBBY" (purple dot) and JOIN puts you in the ranked lobby. Invites sent from a ranked lobby invite the friend to the ranked lobby.
+- If game.js talks to an older server, RANKED ONLINE says the server needs to be redeployed instead of putting you in the normal lobby.
+- Known limit: two accounts played by the same person can trade wins to farm RP in a 2-player match. Raise MIN_PLAYERS for ranked if that matters.
