@@ -143,7 +143,7 @@ function onConnect(socket, ip) {
   });
   socket.on('error', () => {});
   socket.on('close', () => onDisconnect(c));
-  send(c, { t: 'hello', id: c.id, v: 4 }); // v2 = honours the chosen skin, v3 = accounts + friends, v4 = account ids, shared names, friend picker
+  send(c, { t: 'hello', id: c.id, v: 5 }); // v5 = lobby roster (names + skins + friend flags), v2 = honours the chosen skin, v3 = accounts + friends, v4 = account ids, shared names, friend picker
 }
 
 function parseFrames(c) {
@@ -501,11 +501,14 @@ function votes() { let y = 0, n = 0; for (const c of lobby) { if (c.vote === tru
 // Bots fill the empty slots when more lobby players voted YES than NO.
 function botsPass() { const v = votes(); return v.y > 0 && v.y > v.n; }
 function canStart() { return lobby.size >= MIN_PLAYERS || (lobby.size >= 1 && lobby.size < BOT_FILL_TO && botsPass()); }
-function lobbyInfo() {
+function lobbyInfo(to) {
   const v = votes();
-  return { t: 'lobby', n: lobby.size, max: MAX_PLAYERS, min: MIN_PLAYERS, in: lobbyStartAt ? Math.max(0, Math.ceil((lobbyStartAt - Date.now()) / 1000)) : -1, yb: v.y, nb: v.n, bots: botsPass() ? 1 : 0, fill: BOT_FILL_TO };
+  // roster for the 3D lobby: name, skin and whether that player is one of the recipient's friends
+  const fr = to && to.user && users.get(to.user) ? users.get(to.user).friends : null;
+  const p = [...lobby].slice(0, MAX_PLAYERS).map(c => ({ i: c.id, n: c.name, s: c.pref >= 0 ? c.pref : 0, f: fr && c.user && fr.has(c.user) ? 1 : 0, me: c === to ? 1 : 0 }));
+  return { t: 'lobby', n: lobby.size, max: MAX_PLAYERS, min: MIN_PLAYERS, in: lobbyStartAt ? Math.max(0, Math.ceil((lobbyStartAt - Date.now()) / 1000)) : -1, yb: v.y, nb: v.n, bots: botsPass() ? 1 : 0, fill: BOT_FILL_TO, p };
 }
-function broadcastLobby() { const msg = JSON.stringify(lobbyInfo()); for (const c of lobby) sendRaw(c, msg); }
+function broadcastLobby() { for (const c of lobby) sendRaw(c, JSON.stringify(lobbyInfo(c))); }
 function updateLobby() {
   if (lobby.size >= MAX_PLAYERS) { launchMatch(); return; }
   if (canStart()) { if (!lobbyStartAt) lobbyStartAt = Date.now() + LOBBY_COUNTDOWN_MS; }

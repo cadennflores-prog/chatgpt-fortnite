@@ -213,3 +213,11 @@ LOBBY MUSIC UPDATE
 - SETTINGS now has a LOBBY MUSIC VOLUME slider (0 = muted, saved in this browser, default 50%).
 - Browsers block audio until you click/tap/press a key once, so the music starts on your first interaction with the page.
 - server.js now serves the mp3 (with HTTP Range support). Redeploy server.js, game.js, index.html AND the assets folder together.
+
+
+FRIEND LOBBY UPDATE (redeploy server.js AND game.js together)
+- Friends panel: a friend whose status is IN LOBBY now has a JOIN button. It closes the panel and takes you into the online lobby (it picks PC/Mobile for you if you hadn't chosen yet).
+- There is one shared online lobby, so joining a friend puts you in the same lobby they are in. If the match has already started, the friend shows IN MATCH and there is no JOIN button.
+- The 3D lobby now shows the other players standing next to you on their own pedestals, each wearing the skin they equipped. Friends come first (green ring and a star by their name); up to 4 others are shown.
+- The lobby status text lists "Friends here".
+- server.js (hello v5) now sends the lobby roster (name, skin, friend flag) with every lobby update. If the server is older, the lobby tells you to redeploy it.
