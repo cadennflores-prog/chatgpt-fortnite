@@ -32,9 +32,9 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => 
 const T = require('./terrain.js'); // shared height function: hills and lakes (same file the browser loads)
 const MAP_SCALE = T.MAP_SCALE;      // from terrain.js, same as the browser
 const PLAYABLE_EDGE = 106 * MAP_SCALE;
-const ZONE_START = 94 * MAP_SCALE;
+const ZONE_START = 108 * MAP_SCALE; // whole island, castle included
 const ZONE_END = 17 * MAP_SCALE;
-const ZONE_DELAY = 12;              // seconds before the storm starts closing
+const ZONE_DELAY = 150;             // seconds before the storm starts closing
 const ZONE_DURATION = 720;          // seconds to close fully (longer because the island is bigger)
 const STORM_DAMAGE = 6;             // per second outside the zone
 const PLAYER_DAMAGE = 27;

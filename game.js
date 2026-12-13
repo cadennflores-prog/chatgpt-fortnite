@@ -14,12 +14,13 @@ const SCENERY_LIMIT=99*MAP_SCALE;
 const DETAIL_LIMIT=102*MAP_SCALE;
 const OBSTACLE_BUCKET_OFFSET=MAP_HALF_SIZE+10;
 const BULLET_WORLD_LIMIT=PLAYABLE_EDGE+12;
-const ZONE_START_RADIUS=94*MAP_SCALE;
+const ZONE_START_RADIUS=108*MAP_SCALE; // covers the whole island (castle included) when the match starts
+const ZONE_DELAY=150; // seconds before the storm starts closing (keep equal to ZONE_DELAY in server.js)
 const ZONE_END_RADIUS=17*MAP_SCALE;
 const MINIMAP_WORLD_SCALE=138/PLAYABLE_EDGE;
 const DZT=window.DZTerrain; // terrain.js (shared with the server): hills, lakes, towns
 if(!DZT)throw new Error('terrain.js did not load - it must sit next to game.js');
-const terrainH=DZT.H,WATER_Y=DZT.WATER_Y;
+const terrainH=DZT.H,WATER_Y=DZT.WATER_Y,CASTLE=DZT.CASTLE,PLACES=DZT.TOWNS.concat(CASTLE?[CASTLE]:[]);
 // Cap high-DPI rendering at 1.5x while retaining the adaptive pixel budget below.
 // This prevents 4K/Retina displays from forcing excessive GPU work.
 const MAX_PIXEL_RATIO=1.5;
@@ -122,13 +123,14 @@ const weaponMetal= new THREE.MeshStandardMaterial({color:0x69747d,roughness:.34,
 // ---------- terrain: rolling hills and lakes (the height function lives in terrain.js, shared with the server) ----------
 const TILE_SIZE=120,TILE_SEG=24,TILE_COUNT=Math.ceil(MAP_SIZE/TILE_SIZE);
 const terrainTiles=[];
-const cGrass=new THREE.Color(0x6fa653),cGrassHi=new THREE.Color(0x93a65b),cRockC=new THREE.Color(0x8d918a),cSand=new THREE.Color(0xdcc891),cMud=new THREE.Color(0x6a6a48);
-function terrainColor(h,slope,out){
+const cSnow=new THREE.Color(0xeaf5ff),cGrass=new THREE.Color(0x6fa653),cGrassHi=new THREE.Color(0x93a65b),cRockC=new THREE.Color(0x8d918a),cSand=new THREE.Color(0xdcc891),cMud=new THREE.Color(0x6a6a48);
+function terrainColor(h,slope,out,x,z){
  if(h<WATER_Y)out.copy(cSand).lerp(cMud,THREE.MathUtils.clamp((WATER_Y-h)/1.5,0,1));
  else if(h<.7)out.copy(cSand).lerp(cGrass,THREE.MathUtils.clamp((h-WATER_Y)/1.05,0,1));
  else if(h<6.5)out.copy(cGrass).lerp(cGrassHi,THREE.MathUtils.clamp((h-2)/4.5,0,1));
  else out.copy(cGrassHi).lerp(cRockC,THREE.MathUtils.clamp((h-6.5)/3.5,0,1));
  if(slope>.28)out.lerp(cRockC,THREE.MathUtils.clamp((slope-.28)/.25,0,.75));
+ if(x!==undefined&&h>=WATER_Y){const k=DZT.ice(x,z);if(k>0)out.lerp(cSnow,k*(slope>.45?.6:1))}
 }
 const terrainIndex=(()=>{const n=TILE_SEG+1,idx=[];for(let j=0;j<TILE_SEG;j++)for(let i=0;i<TILE_SEG;i++){const a=j*n+i,b=a+1,c=a+n,d=c+1;idx.push(a,c,b,b,c,d)}return new THREE.BufferAttribute(new Uint16Array(idx),1)})();
 const tileColorScratch=new THREE.Color();
@@ -138,7 +140,7 @@ function buildTerrainTile(tx,tz){
  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
   const x=x0+i*step,z=z0+j*step,h=terrainH(x,z),gx=(terrainH(x+e,z)-terrainH(x-e,z))/(2*e),gz=(terrainH(x,z+e)-terrainH(x,z-e))/(2*e),k=j*n+i,il=1/Math.sqrt(gx*gx+1+gz*gz);
   pos[k*3]=x;pos[k*3+1]=h;pos[k*3+2]=z;nor[k*3]=-gx*il;nor[k*3+1]=il;nor[k*3+2]=-gz*il;
-  terrainColor(h,Math.hypot(gx,gz),tileColorScratch);col[k*3]=tileColorScratch.r;col[k*3+1]=tileColorScratch.g;col[k*3+2]=tileColorScratch.b;
+  terrainColor(h,Math.hypot(gx,gz),tileColorScratch,x,z);col[k*3]=tileColorScratch.r;col[k*3+1]=tileColorScratch.g;col[k*3+2]=tileColorScratch.b;
   uv[k*2]=(x+MAP_HALF_SIZE)/MAP_SIZE;uv[k*2+1]=(z+MAP_HALF_SIZE)/MAP_SIZE;
  }
  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('normal',new THREE.BufferAttribute(nor,3));geo.setAttribute('color',new THREE.BufferAttribute(col,3));geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));geo.setIndex(terrainIndex);geo.computeBoundingSphere();
@@ -193,6 +195,40 @@ for(const [hx,hz] of HUT_SITES)obstacles.push({x:hx,z:hz,r:5.2}); // reserve hut
 // One watchtower per town: a landmark you can spot from far away.
 const towerSpots=DZT.TOWNS.map(t=>{for(let k=0;k<14;k++){const a=k*.45+.7,x=t.x+Math.cos(a)*17,z=t.z+Math.sin(a)*17;if(HUT_SITES.every(q=>Math.hypot(q[0]-x,q[1]-z)>10))return[x,z]}return[t.x+17,t.z]});
 for(const [tx,tz] of towerSpots)obstacles.push({x:tx,z:tz,r:2.7});
+// ---------- the Ice Castle: outer walls with a gate, four corner towers, a keep with a tall spire. Reached by the icy road from Frostgate ----------
+const castleMats={ice:new THREE.MeshStandardMaterial({color:0xa9d8f0,roughness:.22,metalness:.15,emissive:0x1d4f73,emissiveIntensity:.35}),dark:new THREE.MeshStandardMaterial({color:0x7db4d6,roughness:.3,metalness:.12,emissive:0x153f60,emissiveIntensity:.3}),roof:new THREE.MeshStandardMaterial({color:0xe2f6ff,roughness:.2,metalness:.1,emissive:0x3f86b8,emissiveIntensity:.45}),door:mat(0x16324a)};
+if(CASTLE){
+ const cx=CASTLE.x,cz=CASTLE.z,W=CASTLE.half,gy=terrainH(cx,cz),[gnx,gnz]=CASTLE.gate;
+ const unitBox=new THREE.BoxGeometry(1,1,1),unitCyl=new THREE.CylinderGeometry(1,1,1,12),unitCone=new THREE.ConeGeometry(1,1,10);
+ const L={boxIce:[],boxDark:[],boxDoor:[],cylIce:[],cylDark:[],coneRoof:[]};
+ const put=(arr,x,y0,z,sx,sy,sz,ry=0)=>{dummy.position.set(x,y0+sy/2,z);dummy.rotation.set(0,ry,0);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();arr.push(dummy.matrix.clone())};
+ const ob=(x,z,r)=>obstacles.push({x,z,r});
+ for(const [nx,nz] of [[0,1],[0,-1],[1,0],[-1,0]]){
+  const tx=-nz,tz=nx,isGate=nx===gnx&&nz===gnz,ry=tx!==0?0:Math.PI/2;
+  const segs=isGate?[[-W,-6.8],[6.8,W]]:[[-W,W]];
+  for(const [u0,u1] of segs){
+   const mid=(u0+u1)/2,px=cx+nx*W+tx*mid,pz=cz+nz*W+tz*mid;
+   put(L.boxIce,px,gy,pz,u1-u0,9,3.2,ry);
+   for(let u=u0+2.5;u<=u1-1.5;u+=5)put(L.boxDark,cx+nx*W+tx*u,gy+9,cz+nz*W+tz*u,2.4,1.8,3.6,ry);
+   for(let u=u0;u<=u1;u+=3)ob(cx+nx*W+tx*u,cz+nz*W+tz*u,2.3);
+  }
+  if(isGate){ // gate: two pillars and a lintel
+   for(const u of [-7.6,7.6]){put(L.boxIce,cx+nx*W+tx*u,gy,cz+nz*W+tz*u,3.4,15,4,ry);ob(cx+nx*W+tx*u,cz+nz*W+tz*u,2.4)}
+   put(L.boxIce,cx+nx*W,gy+11.5,cz+nz*W,17.2,3.5,4,ry);
+  }
+ }
+ for(const sx of [-1,1])for(const sz of [-1,1]){
+  const x=cx+sx*W,z=cz+sz*W;
+  put(L.cylIce,x,gy,z,5.5,22,5.5);put(L.cylDark,x,gy+22,z,6.5,2,6.5);put(L.coneRoof,x,gy+24,z,6.9,10,6.9);ob(x,z,6);
+  const tx2=cx+sx*14,tz2=cz+sz*14; // keep turrets
+  put(L.cylIce,tx2,gy,tz2,4,28,4);put(L.coneRoof,tx2,gy+28,tz2,5.2,9,5.2);ob(tx2,tz2,4.8);
+ }
+ put(L.boxIce,cx,gy,cz,28,20,28);put(L.cylIce,cx,gy+20,cz,6.5,36,6.5);put(L.cylDark,cx,gy+56,cz,7.8,2,7.8);put(L.coneRoof,cx,gy+58,cz,8.6,22,8.6);
+ put(L.boxDoor,cx+gnx*14.2,gy,cz+gnz*14.2,6,9,.8,gnx!==0?Math.PI/2:0);
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)ob(cx+i*9.5,cz+j*9.5,6.8);
+ const geos={boxIce:[unitBox,castleMats.ice],boxDark:[unitBox,castleMats.dark],boxDoor:[unitBox,castleMats.door],cylIce:[unitCyl,castleMats.ice],cylDark:[unitCyl,castleMats.dark],coneRoof:[unitCone,castleMats.roof]};
+ for(const k in L)if(L[k].length)addChunkedInstances(geos[k][0],geos[k][1],L[k],false);
+}
 
 // (The "Central City" was removed: the middle of the island is open ground again.)
 // Layout is pure data (lots, roads, car spots, obstacle circles) so trees, loot and the minimap all agree with it. Meshes are built further down.
@@ -209,15 +245,19 @@ function roadWet(ax,az,bx,bz){const n=Math.ceil(Math.hypot(bx-ax,bz-az)/9);for(l
  for(const e of edges.slice().sort((a,b)=>a.l-b.l)){if(!e.dry)continue;const a=find(e.i),b=find(e.j);if(a!==b){par[a]=b;keep.push(e)}}
  for(const e of edges)if(e.dry&&e.near&&!keep.includes(e)&&Math.random()<.5)keep.push(e); // a few extra loops so it is not just a tree
  for(const e of keep)addRoad(HUT_SITES[e.i][0],HUT_SITES[e.i][1],HUT_SITES[e.j][0],HUT_SITES[e.j][1],5.2,'d');
+ if(CASTLE){ // the icy road from Frostgate to the castle gate (gently winding)
+  const g=CASTLE.gate,f=CASTLE.from,ex=CASTLE.x+g[0]*24,ez=CASTLE.z+g[1]*24,len=Math.hypot(ex-f.x,ez-f.z),nx=-(ez-f.z)/len,nz=(ex-f.x)/len;let px=f.x,pz=f.z;
+  for(let i=1;i<=14;i++){const t=i/14,off=Math.sin(t*Math.PI*2)*Math.sin(t*Math.PI)*16,x=f.x+(ex-f.x)*t+nx*off,z=f.z+(ez-f.z)*t+nz*off;addRoad(px,pz,x,z,7,'i');px=x;pz=z}
+ }
  // one merged ribbon mesh that follows the hills
- const verts=[],step=4.5;
+ const vs={d:[],i:[]},step=4.5;
  for(const r of roads){const len=Math.hypot(r.bx-r.ax,r.bz-r.az),nn=Math.max(1,Math.ceil(len/step)),nx=-(r.bz-r.az)/len,nz=(r.bx-r.ax)/len,hw=r.w/2;let prev=null;
   for(let k=0;k<=nn;k++){const t=k/nn,cx=r.ax+(r.bx-r.ax)*t,cz=r.az+(r.bz-r.az)*t,lx=cx+nx*hw,lz=cz+nz*hw,rx=cx-nx*hw,rz=cz-nz*hw;
    const cur=[lx,terrainH(lx,lz)+.07,lz,rx,terrainH(rx,rz)+.07,rz];
-   if(prev)verts.push(prev[0],prev[1],prev[2],prev[3],prev[4],prev[5],cur[0],cur[1],cur[2],prev[3],prev[4],prev[5],cur[3],cur[4],cur[5],cur[0],cur[1],cur[2]);
+   if(prev)vs[r.kind].push(prev[0],prev[1],prev[2],prev[3],prev[4],prev[5],cur[0],cur[1],cur[2],prev[3],prev[4],prev[5],cur[3],cur[4],cur[5],cur[0],cur[1],cur[2]);
    prev=cur}}
- if(verts.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(verts),3));g.computeVertexNormals();
-  const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0xb7a070,roughness:1,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:THREE.DoubleSide}));m.receiveShadow=true;m.frustumCulled=false;scene.add(m)}
+ for(const kind in vs){const verts=vs[kind];if(!verts.length)continue;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(verts),3));g.computeVertexNormals();
+  const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:kind==='i'?0xd8eefb:0xb7a070,roughness:kind==='i'?.35:1,emissive:kind==='i'?0x1b4a6b:0,emissiveIntensity:.25,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:THREE.DoubleSide}));m.receiveShadow=true;m.frustumCulled=false;scene.add(m)}
 })();
 for(let i=0;i<Math.round(138*AREA_K);i++){let x,z;do{x=rand(-SCENERY_LIMIT,SCENERY_LIMIT);z=rand(-SCENERY_LIMIT,SCENERY_LIMIT)}while(!pointClear(x,z,19)||Math.hypot(x,z)>PLAYABLE_EDGE-8);if(Math.random()<.72)addTree(x,z,rand(.72,1.3));else addRock(x,z,rand(.7,1.35));}
 // Repeated static hut parts are instanced across nearby map chunks. This keeps
@@ -264,6 +304,13 @@ for(const part of Object.values(hutParts)){
   dummy.position.set(tx,gy+15.95,tz);dummy.rotation.y=Math.PI/4;dummy.updateMatrix();roofs.push(dummy.matrix.clone());dummy.rotation.set(0,0,0)}
  addChunkedInstances(new THREE.CylinderGeometry(.3,.45,12.4,5),wood,legs,false);addChunkedInstances(new THREE.BoxGeometry(6,.45,6),wood,decks,false);
  addChunkedInstances(new THREE.BoxGeometry(4.4,2.3,4.4),wood,cabins,false);addChunkedInstances(new THREE.ConeGeometry(3.7,2.2,4),roofC,roofs,false)}
+if(CASTLE){ // jagged ice crystals around the castle
+ const sp=[];
+ for(let i=0;i<52;i++){const a=Math.random()*6.283,r=52+Math.random()*80,x=CASTLE.x+Math.cos(a)*r,z=CASTLE.z+Math.sin(a)*r;
+  if(nearRoad(x,z,4)||terrainH(x,z)<WATER_Y+.3||Math.hypot(x,z)>PLAYABLE_EDGE-6)continue;
+  const h=3+Math.random()*10,rr=.9+Math.random()*1.6;dummy.position.set(x,terrainH(x,z)+h/2-.3,z);dummy.rotation.set((Math.random()-.5)*.3,Math.random()*6,(Math.random()-.5)*.3);dummy.scale.set(rr,h,rr);dummy.updateMatrix();sp.push(dummy.matrix.clone());obstacles.push({x,z,r:rr*.9+.4})}
+ addChunkedInstances(new THREE.ConeGeometry(1,1,5),castleMats.roof,sp,false);
+}
 addSceneryInstances();
 function addEnhancedGroundDetails(){
  const bladeGeoA=new THREE.ConeGeometry(.075,.42,3),bladeGeoB=new THREE.ConeGeometry(.06,.31,3);
@@ -543,7 +590,7 @@ const bulletDummy=new THREE.Object3D(),bulletPlayerColor=new THREE.Color(0xffef7
 const pickupGeo=new THREE.BoxGeometry(.85,.85,.85),pickupBandGeo=new THREE.BoxGeometry(.92,.16,.92);
 const pickupMats={health:new THREE.MeshStandardMaterial({color:0x35e884,emissive:0x0d6b35,emissiveIntensity:.35,roughness:.45}),shield:new THREE.MeshStandardMaterial({color:0x45c9ff,emissive:0x064e78,emissiveIntensity:.4,roughness:.4}),ammo:new THREE.MeshStandardMaterial({color:0xffd451,emissive:0x795000,emissiveIntensity:.3,roughness:.45}),band:new THREE.MeshBasicMaterial({color:0xeafaff})};
 function makePickup(type,x,z){const group=new THREE.Group(),h=terrainH(x,z);group.position.set(x,.75+h,z);const box=new THREE.Mesh(pickupGeo,pickupMats[type]);group.add(box);const band=new THREE.Mesh(pickupBandGeo,pickupMats.band);band.position.y=.03;group.add(band);scene.add(group);pickups.push({group,type,x,z,h,taken:false});}
-for(let i=0;i<PICKUP_COUNT;i++){let x,z;do{x=rand(-PLAYABLE_EDGE*.83,PLAYABLE_EDGE*.83);z=rand(-PLAYABLE_EDGE*.83,PLAYABLE_EDGE*.83)}while(!pointClear(x,z,9)||Math.hypot(x,z)>PLAYABLE_EDGE-12);makePickup(['health','shield','ammo'][Math.floor(Math.random()*3)],x,z)}
+for(let i=0;i<PICKUP_COUNT;i++){let x,z;do{if(CASTLE&&i<18){x=CASTLE.x+rand(-34,34);z=CASTLE.z+rand(-34,34)}else{x=rand(-PLAYABLE_EDGE*.83,PLAYABLE_EDGE*.83);z=rand(-PLAYABLE_EDGE*.83,PLAYABLE_EDGE*.83)}}while(!pointClear(x,z,9)||Math.hypot(x,z)>PLAYABLE_EDGE-12);makePickup(['health','shield','ammo'][Math.floor(Math.random()*3)],x,z)}
 Math.random=realRandom; // world generation done: back to real randomness for bots and combat
 function chunkIsNear(cx,cz,playerChunkX,playerChunkZ){return Math.abs(cx-playerChunkX)<=chunkDistance&&Math.abs(cz-playerChunkZ)<=chunkDistance}
 let chunkCullTimer=0;
@@ -1001,7 +1048,7 @@ function updateBullets(dt){for(let i=activeBulletCount-1;i>=0;i--){const q=bulle
  bulletBatch.count=activeBulletCount;bulletBatch.instanceMatrix.needsUpdate=true;if(bulletBatch.instanceColor)bulletBatch.instanceColor.needsUpdate=true;
 }
 function updatePickups(dt){const now=performance.now()*.002;for(const p of pickups){if(p.taken)continue;p.group.rotation.y+=dt*1.2;p.group.position.y=p.h+.72+Math.sin(now+p.x)*.12;if(!player.dead&&Math.hypot(p.x-player.pos.x,p.z-player.pos.z)<1.7){if((p.type==='health'&&player.health>=100)||(p.type==='shield'&&player.shield>=100)||(p.type==='ammo'&&player.ammo>=player.maxAmmo))continue;if(MP.active){if(!p.pending){p.pending=true;mpSend({t:'pk',i:pickups.indexOf(p),k:p.type})}continue}p.taken=true;scene.remove(p.group);sfxPickup();if(p.type==='health'){player.health=Math.min(100,player.health+28);showToast('HEALTH +28')}else if(p.type==='shield'){player.shield=Math.min(100,player.shield+28);showToast('SHIELD +28')}else{player.ammo=Math.min(player.maxAmmo,player.ammo+12);showToast('AMMO +12')}}}}
-function updateZone(dt){if(MP.active){setZoneRadius(MP.zr);return}zone.elapsed+=dt;const progress=THREE.MathUtils.clamp((zone.elapsed-12)/zone.duration,0,1);const r=zone.startRadius-(zone.startRadius-zone.minRadius)*progress;setZoneRadius(r);if(!player.dead&&Math.hypot(player.pos.x-zone.x,player.pos.z-zone.z)>zone.radius){zone.nextDamage-=dt;if(zone.nextDamage<=0){player.lastHitBy='the storm';applyDamage(player,6);zone.nextDamage=1}}else zone.nextDamage=0;for(const b of bots){if(b.alive&&Math.hypot(b.pos.x,b.pos.z)>zone.radius&&Math.random()<dt*.65){b.health-=4;if(b.health<=0){b.alive=false;scene.remove(b.group);killFeed('',b.name,'')}}}}
+function updateZone(dt){if(MP.active){setZoneRadius(MP.zr);return}zone.elapsed+=dt;const progress=THREE.MathUtils.clamp((zone.elapsed-ZONE_DELAY)/zone.duration,0,1);const r=zone.startRadius-(zone.startRadius-zone.minRadius)*progress;setZoneRadius(r);if(!player.dead&&Math.hypot(player.pos.x-zone.x,player.pos.z-zone.z)>zone.radius){zone.nextDamage-=dt;if(zone.nextDamage<=0){player.lastHitBy='the storm';applyDamage(player,6);zone.nextDamage=1}}else zone.nextDamage=0;for(const b of bots){if(b.alive&&Math.hypot(b.pos.x,b.pos.z)>zone.radius&&Math.random()<dt*.65){b.health-=4;if(b.health<=0){b.alive=false;scene.remove(b.group);killFeed('',b.name,'')}}}}
 const cameraForwardFlatScratch=new THREE.Vector3(),cameraDesiredScratch=new THREE.Vector3(),cameraTargetScratch=new THREE.Vector3();
 function updateCamera(dt){if(!player.dead&&firstPersonUpdate(dt))return;const forward=cameraForwardFlatScratch.set(Math.sin(camYaw),0,-Math.cos(camYaw));const desired=cameraDesiredScratch.copy(player.pos).addScaledVector(forward,-8.5);desired.y+=3.9;const camGround=terrainH(desired.x,desired.z)+1.5;if(desired.y<camGround)desired.y=camGround;camera.position.lerp(desired,1-Math.exp(-dt*7));{const g2=terrainH(camera.position.x,camera.position.z)+1;if(camera.position.y<g2)camera.position.y=g2}const target=cameraTargetScratch.copy(player.pos);target.y+=1.55;target.addScaledVector(cameraForward(),12);camera.lookAt(target);}
 function updateHUD(){hud.hp.textContent=Math.max(0,Math.ceil(player.health));hud.shield.textContent=Math.max(0,Math.ceil(player.shield));hud.hpBar.style.width=THREE.MathUtils.clamp(player.health,0,100)+'%';hud.shieldBar.style.width=THREE.MathUtils.clamp(player.shield,0,100)+'%';hud.ammo.textContent=player.ammo;hud.kills.textContent=player.kills;let alive=player.dead?0:1;for(const b of bots)if(b.alive)alive++;const left=MP.active?MP.aliveCount:alive;if(String(left)!==hud.remaining.textContent){hud.remaining.textContent=left;hud.remaining.classList.remove('pulse');void hud.remaining.offsetWidth;hud.remaining.classList.add('pulse')}remainSubEl.textContent='OF '+(MP.active?(MP.total||MP.aliveCount):bots.length+1)+' STARTED';updateTownBanner();hud.zone.textContent=(Math.hypot(player.pos.x-zone.x,player.pos.z-zone.z)>zone.radius?'⚠ OUTSIDE STORM':'SAFE ZONE')+(curTown?' · '+curTown.name.toUpperCase():'');}
@@ -1022,7 +1069,8 @@ function buildMapTexture(){ // painted in small time slices so loading never sta
     const o=(j+1)*S+i+1,h=hts[o];let r,g,b;
     if(h<WATER_Y){const dep=Math.min(1,(WATER_Y-h)/2.2);r=70-dep*45;g=150-dep*60;b=205-dep*45}
     else{const k=Math.max(0,Math.min(255,((h+2.6)/15.2*255)|0))*3,sh=1+((hts[o-1]-hts[o+1])+(hts[o-S]-hts[o+S]))*.09,f=sh<.7?.7:sh>1.35?1.35:sh;r=mapRamp[k]*f;g=mapRamp[k+1]*f;b=mapRamp[k+2]*f}
-    const x=-half+(i+.5)*step;if(x*x+z*z>lim2){r*=.42;g*=.45;b*=.55}
+    const x=-half+(i+.5)*step;if(h>=WATER_Y){const ik=DZT.ice(x,z);if(ik>0){r+=(238-r)*ik;g+=(246-g)*ik;b+=(255-b)*ik}}
+    if(x*x+z*z>lim2){r*=.42;g*=.45;b*=.55}
     const q=(j*W+i)*4;d[q]=r;d[q+1]=g;d[q+2]=b;d[q+3]=255;
    }
    j++;
@@ -1030,7 +1078,8 @@ function buildMapTexture(){ // painted in small time slices so loading never sta
   if(j<W){setTimeout(slice,0);return}
   ctx.putImageData(img,0,0);
   ctx.strokeStyle='rgba(226,204,152,.95)';ctx.lineWidth=2.4;ctx.lineCap='round';ctx.beginPath();
-  for(const r of roads){ctx.moveTo((r.ax+half)*MAP_K,(r.az+half)*MAP_K);ctx.lineTo((r.bx+half)*MAP_K,(r.bz+half)*MAP_K)}ctx.stroke();
+  for(const r of roads)if(r.kind!=='i'){ctx.moveTo((r.ax+half)*MAP_K,(r.az+half)*MAP_K);ctx.lineTo((r.bx+half)*MAP_K,(r.bz+half)*MAP_K)}ctx.stroke();
+  ctx.strokeStyle='rgba(120,200,255,.95)';ctx.beginPath();for(const r of roads)if(r.kind==='i'){ctx.moveTo((r.ax+half)*MAP_K,(r.az+half)*MAP_K);ctx.lineTo((r.bx+half)*MAP_K,(r.bz+half)*MAP_K)}ctx.stroke();
   ctx.fillStyle='#7a4c2e';for(const [hx,hz] of HUT_SITES)ctx.fillRect((hx+half)*MAP_K-1.5,(hz+half)*MAP_K-1.5,3,3);
   mapReady=true;
  }
@@ -1063,7 +1112,7 @@ function drawMinimap(){
  else{c.fillStyle='#9fb6c9';c.font='bold 13px sans-serif';c.textAlign='center';c.fillText('Drawing map…',half,half)}
  shadeOutsideZone(c,(zone.x-px)*sc+half,(zone.z-pz)*sc+half,zone.radius*sc,W);
  c.textAlign='center';c.font='bold 12px sans-serif';
- for(const t of DZT.TOWNS){const x=(t.x-px)*sc+half,y=(t.z-pz)*sc+half;if(x<-30||x>W+30||y<-12||y>W+12)continue;c.fillStyle='#ffd37a';c.beginPath();c.arc(x,y,4,0,6.2832);c.fill();c.lineWidth=3;c.strokeStyle='#000b';c.strokeText(t.name,x,y-8);c.fillStyle='#fff';c.fillText(t.name,x,y-8)}
+ for(const t of PLACES){const x=(t.x-px)*sc+half,y=(t.z-pz)*sc+half;if(x<-30||x>W+30||y<-12||y>W+12)continue;c.fillStyle=t===CASTLE?'#9fe0ff':'#ffd37a';c.beginPath();c.arc(x,y,4,0,6.2832);c.fill();c.lineWidth=3;c.strokeStyle='#000b';c.strokeText(t.name,x,y-8);c.fillStyle='#fff';c.fillText(t.name,x,y-8)}
  drawEnemyMarks(c,sc,px,pz,half,half,now,4.5);
  drawYouMarker(c,half,half,1.25);
  c.fillStyle='#fff';c.font='bold 13px sans-serif';c.fillText('N',half,16);
@@ -1077,14 +1126,14 @@ function drawBigMap(){
  c.textAlign='center';c.font='italic bold 12px sans-serif';
  for(const l of DZT.LAKES){const x=l.x*k+h,y=l.z*k+h;c.lineWidth=3;c.strokeStyle='#0008';c.strokeText(l.name,x,y+4);c.fillStyle='#d4efff';c.fillText(l.name,x,y+4)}
  c.font='bold 15px sans-serif';
- for(const t of DZT.TOWNS){const x=t.x*k+h,y=t.z*k+h;c.fillStyle='#ffd37a';c.beginPath();c.arc(x,y,5,0,6.2832);c.fill();c.lineWidth=4;c.strokeStyle='#000c';c.strokeText(t.name,x,y-10);c.fillStyle='#fff';c.fillText(t.name,x,y-10)}
+ for(const t of PLACES){const x=t.x*k+h,y=t.z*k+h;c.fillStyle=t===CASTLE?'#9fe0ff':'#ffd37a';c.beginPath();c.arc(x,y,5,0,6.2832);c.fill();c.lineWidth=4;c.strokeStyle='#000c';c.strokeText(t.name,x,y-10);c.fillStyle='#fff';c.fillText(t.name,x,y-10)}
  drawEnemyMarks(c,k,0,0,h,h,now,4);
  drawYouMarker(c,player.pos.x*k+h,player.pos.z*k+h,1.4);
 }
 function toggleMap(force){mapOpen=force===undefined?!mapOpen:force;mapOverlayEl.classList.toggle('show',mapOpen);if(mapOpen)drawBigMap()}
 minimap.addEventListener('click',()=>{if(started&&!gameOver)toggleMap()});mapOverlayEl.addEventListener('click',()=>toggleMap(false));
 document.addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;const k=e.key.toLowerCase();if(k==='m'&&started&&!gameOver&&!settingsOpen)toggleMap();else if(k==='escape'&&mapOpen)toggleMap(false)});
-function updateTownBanner(){let t=null;for(const q of DZT.TOWNS){if(Math.hypot(player.pos.x-q.x,player.pos.z-q.z)<q.r){t=q;break}}if(t!==curTown){curTown=t;if(t&&!player.dead)showToast('📍 '+t.name.toUpperCase())}}
+function updateTownBanner(){let t=null;for(const q of PLACES){if(Math.hypot(player.pos.x-q.x,player.pos.z-q.z)<q.r){t=q;break}}if(t!==curTown){curTown=t;if(t&&!player.dead)showToast((t===CASTLE?'❄ ':'📍 ')+t.name.toUpperCase())}}
 // ---------- kill feed + spectating ----------
 const killfeedEl=document.querySelector('#killfeed'),specNameEl=document.querySelector('#specName');
 function killFeed(killer,victim,kind){
