@@ -3,9 +3,9 @@ import * as THREE from 'three';
 const canvas=document.querySelector('#game');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',stencil:false,depth:true});
 // The island is 50% wider and longer than the original arena. Keep all world systems tied to these dimensions.
-const MAP_SCALE=4; // world size multiplier: 1.5 = 330x330 units, 2 = 440x440, 3 = 660x660, 4 = 880x880. Change it here (and in server.js) to resize the island.
+const MAP_SCALE=5; // world size multiplier: 1.5 = 330x330 units, 2 = 440x440, 3 = 660x660, 4 = 880x880, 5 = 1100x1100. Change it here (and in server.js) to resize the island.
 const AREA_K=(MAP_SCALE/1.5)**2; // how much more ground there is than the 1.5 size, used to keep scenery and loot density the same
-const PICKUP_COUNT=Math.round(50*AREA_K); // MUST equal PICKUP_COUNT in server.js (356 at MAP_SCALE 4)
+const PICKUP_COUNT=Math.round(50*AREA_K); // MUST equal PICKUP_COUNT in server.js (556 at MAP_SCALE 5)
 const MAP_SIZE=220*MAP_SCALE;
 const MAP_HALF_SIZE=MAP_SIZE/2;
 const PLAYABLE_EDGE=106*MAP_SCALE;
@@ -148,7 +148,7 @@ function addSceneryInstances(){
  const rockGeo=new THREE.DodecahedronGeometry(1.5,0);addInstances(rockGeo,rockMat,rockInstances[0]);addInstances(rockGeo,rockLight,rockInstances[1]);
 }
 function pointClear(x,z,margin=7){return Math.hypot(x,z)>margin&&!obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+3)&&!nearRoad(x,z)}
-const HUT_SITES=[[-38,-35],[43,31],[-57,48],[61,-49],[-8,-78],[72,67],[-82,-12],[84,8],[20,86],[-62,-62],[-86,30],[46,-78],[84,-38],[-40,72],[-72,-48],[32,-30],[-12,24],[-48,6],[-6,60],[0,-42],[54,-6],[24,6],[24,54],[72,36],[18,-66],[-36,-78]].map(([x,z])=>[x*MAP_SCALE,z*MAP_SCALE]);
+const HUT_SITES=[[-38,-35],[43,31],[-57,48],[61,-49],[-8,-78],[72,67],[-82,-12],[84,8],[20,86],[-62,-62],[-86,30],[46,-78],[84,-38],[-40,72],[-72,-48],[32,-30],[-12,24],[-48,6],[-6,60],[0,-42],[54,-6],[24,6],[24,54],[72,36],[18,-66],[-36,-78],[-21,-9],[-15,87],[45,72],[-30,45],[15,30],[-57,-18],[-21,-57],[78,-15],[-63,24],[9,-21],[54,51],[39,-54],[63,15],[12,-87]].map(([x,z])=>[x*MAP_SCALE,z*MAP_SCALE]);
 for(const [hx,hz] of HUT_SITES)obstacles.push({x:hx,z:hz,r:5.2}); // reserve hut footprints before trees/rocks are placed
 
 // (The "Central City" was removed: the middle of the island is open ground again.)
@@ -490,7 +490,7 @@ function updateChunkVisibility(force=false){
 }
 
 // The blue ring is the safe-zone boundary; its radius contracts over the match.
-const zone={x:0,z:0,radius:ZONE_START_RADIUS,startRadius:ZONE_START_RADIUS,minRadius:ZONE_END_RADIUS,elapsed:0,duration:500,nextDamage:0};
+const zone={x:0,z:0,radius:ZONE_START_RADIUS,startRadius:ZONE_START_RADIUS,minRadius:ZONE_END_RADIUS,elapsed:0,duration:600,nextDamage:0};
 const zoneRing=new THREE.Mesh(new THREE.RingGeometry(.996,1.004,96),new THREE.MeshBasicMaterial({color:0x70e8ff,side:THREE.DoubleSide,transparent:true,opacity:.95}));zoneRing.rotation.x=-Math.PI/2;zoneRing.position.y=.12;zoneRing.scale.set(zone.radius,zone.radius,1);scene.add(zoneRing);
 const zoneGlow=new THREE.Mesh(new THREE.RingGeometry(.987,1.013,96),new THREE.MeshBasicMaterial({color:0x3cbdff,side:THREE.DoubleSide,transparent:true,opacity:.12}));zoneGlow.rotation.x=-Math.PI/2;zoneGlow.position.y=.1;zoneGlow.scale.set(zone.radius,zone.radius,1);scene.add(zoneGlow);
 let lastZoneRenderRadius=zone.radius;
