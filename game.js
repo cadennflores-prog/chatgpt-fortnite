@@ -592,7 +592,7 @@ function setPlayerSkin(index){
  g.position.copy(old.position);g.rotation.copy(old.rotation);
  scene.remove(old);player.group=g;setupPlayerShadows();
 }
-const BOT_COUNT=48; // 48 AI rivals plus the human player: 49 combatants total.
+const BOT_COUNT=100; // 100 AI rivals plus the human player: 101 combatants (the island is big enough for it). Change this number to taste.
 const bots=[];const pickups=[];
 const bulletGeo=new THREE.SphereGeometry(.14,6,6),MAX_ACTIVE_BULLETS=384;
 // Fixed-capacity projectile pool: active bullets occupy [0, activeBulletCount).
@@ -647,7 +647,8 @@ function updateChunkVisibility(force=false){
  for(const b of bots){
   if(!b.group)continue;
   const dx=b.pos.x-player.pos.x,dz=b.pos.z-player.pos.z;
-  if(dx*dx+dz*dz>viewRadiusSq){b.group.visible=false;continue;}
+  if(dx*dx+dz*dz>viewRadiusSq){b.group.visible=false;b.group.matrixWorldAutoUpdate=false;continue;} // far bots: skip their per-frame matrix updates too
+  b.group.matrixWorldAutoUpdate=true;
   botCullSphere.center.set(b.pos.x,b.pos.y+1.2,b.pos.z);
   b.group.visible=worldCullFrustum.intersectsSphere(botCullSphere);
  }
