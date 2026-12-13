@@ -5,7 +5,8 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.DZTerrain = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
-  const MAP_SCALE = 6;           // keep equal to MAP_SCALE in game.js / server.js
+  const MAP_SCALE = 8;           // THE island size setting: game.js and server.js read it from here (6 = 1320x1320, 8 = 1760x1760)
+  const K = MAP_SCALE / 6;        // spreads lakes and towns out as the island grows
   const SEED = 90210;
   const WATER_Y = -0.35;         // lakes: any ground lower than this is under water
 
@@ -37,18 +38,18 @@
     for (const i of order) {
       if (picks.length >= TOWN_NAMES.length) break;
       const s = HUT_SITES[i];
-      if (picks.every(j => Math.hypot(HUT_SITES[j][0] - s[0], HUT_SITES[j][1] - s[1]) > 240)) picks.push(i);
+      if (picks.every(j => Math.hypot(HUT_SITES[j][0] - s[0], HUT_SITES[j][1] - s[1]) > 240 * K)) picks.push(i);
     }
     picks.forEach((i, k) => TOWNS.push({ name: TOWN_NAMES[k], x: HUT_SITES[i][0], z: HUT_SITES[i][1], r: 70 }));
   }
 
   // ---- lakes: seeded, never on top of a hut ----
-  const LAKE_NAMES = ['Mirror Lake', 'Glass Pond', 'Lake Serene', 'Blue Hollow', 'Tern Water', 'Willow Mere', 'Cold Basin', 'Echo Lake'];
+  const LAKE_NAMES = ['Mirror Lake', 'Glass Pond', 'Lake Serene', 'Blue Hollow', 'Tern Water', 'Willow Mere', 'Cold Basin', 'Echo Lake', 'Pearl Bay', 'Still Water'];
   const LAKES = [];
   {
     const rng = mulberry32(SEED + 17);
     for (let tries = 0; tries < 3000 && LAKES.length < LAKE_NAMES.length; tries++) {
-      const r = 34 + rng() * 30, a = rng() * Math.PI * 2, d = 80 + Math.sqrt(rng()) * 400, x = Math.sin(a) * d, z = Math.cos(a) * d;
+      const r = (34 + rng() * 30) * K, a = rng() * Math.PI * 2, d = (80 + Math.sqrt(rng()) * 400) * K, x = Math.sin(a) * d, z = Math.cos(a) * d;
       if (HUT_SITES.some(s => Math.hypot(s[0] - x, s[1] - z) < r + 30)) continue;
       if (LAKES.some(l => Math.hypot(l.x - x, l.z - z) < (l.r + r) * 1.2 + 30)) continue;
       LAKES.push({ name: LAKE_NAMES[LAKES.length], x, z, r });

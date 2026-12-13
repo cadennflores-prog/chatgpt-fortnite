@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>Dropzone Royale 3D</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+  {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+  </script>
+</head>
+<body>
+<canvas id="game"></canvas><div id="damageflash"></div>
+<div id="victoryBar" role="status" aria-live="polite"><b>VICTORY</b><span id="victoryCount">Returning to the lobby in 10s</span></div>
+<div id="hud">
+ <div class="panel" id="fpsPanel" aria-label="Frames per second"><span class="micro">FPS</span><strong id="fpsValue">--</strong></div>
+ <div class="panel" id="worldTime" aria-label="Current in-game time"><span class="micro">WORLD</span><strong id="worldTimeValue" data-period="day">DAY</strong></div>
+ <div id="stats">
+  <div class="panel stat"><small>HEALTH</small><div class="number" id="hpNum">100</div><div class="bar"><div class="fill green" id="hpBar"></div></div></div>
+  <div class="panel stat"><small>SHIELD</small><div class="number" id="shieldNum">50</div><div class="bar"><div class="fill blue" id="shieldBar"></div></div></div>
+ </div>
+ <div class="panel" id="right"><small class="micro">PLAYERS LEFT</small><div id="remaining">49</div><div id="remainSub" class="micro">OF 49 STARTED</div><div id="zoneText">SAFE ZONE</div></div>
+ <div id="killfeed" aria-live="polite"></div>
+ <div class="panel" id="bottom"><div class="micro">PULSE BLASTER</div><div><span id="ammo">30</span> <small style="color:#afc2d2">/ ∞</small></div><div style="font-size:10px;color:#a9bfd0;font-weight:800;letter-spacing:.08em">ELIMINATIONS: <b id="kills">0</b></div></div>
+ <canvas id="minimap" width="304" height="304" title="Click or press M for the full map"></canvas><div id="minimapHint">M · MAP</div>
+ <div id="spectateBar"><small>ELIMINATED — SPECTATING</small><b id="specName">—</b><div class="specBtns"><button id="specPrev" aria-label="Previous player">◀</button><button id="specNext" aria-label="Next player">▶</button><button id="specLeave">LEAVE MATCH</button></div><em>A / D or ◀ ▶ switch player · ENTER leave match</em></div>
+ <div id="crosshair"><i></i></div><div id="toast"></div>
+ <button id="hudSettings" aria-label="Open settings" title="Settings">⚙ SETTINGS</button>
+ <div id="tips">WASD MOVE · MOVE MOUSE TO LOOK · LEFT CLICK FIRE · SHIFT SPRINT · R RELOAD · ESC PAUSE</div>
+</div>
+<div id="mapOverlay" aria-hidden="true"><div class="mapBox"><div class="mapHead"><b>ISLAND MAP</b><span>M or click to close</span></div><canvas id="bigMap" width="760" height="760"></canvas><div class="mapLegend"><i class="lgYou"></i>You <i class="lgPing"></i>Gunfire / noise <i class="lgTown"></i>Town <i class="lgSafe"></i>Safe zone</div></div></div>
+<div id="overlay">
+ <div class="bgFx" aria-hidden="true">
+  <i class="ring r1"></i><i class="ring r2"></i><i class="ring r3"></i><i class="ring r4"></i>
+  <span class="grid"></span>
+  <i class="spark" style="--x:8%;--d:0s;--t:9s"></i><i class="spark" style="--x:19%;--d:2.5s;--t:11s"></i><i class="spark" style="--x:33%;--d:5s;--t:8s"></i><i class="spark" style="--x:47%;--d:1.2s;--t:12s"></i><i class="spark" style="--x:61%;--d:3.8s;--t:9.5s"></i><i class="spark" style="--x:74%;--d:6s;--t:10.5s"></i><i class="spark" style="--x:86%;--d:0.8s;--t:8.5s"></i><i class="spark" style="--x:94%;--d:4.4s;--t:11.5s"></i>
+  <span class="scan"></span>
+ </div>
+ <div id="lobbyPlate"><small>YOUR FIGHTER</small><b id="lobbyName">YOU</b><span id="lobbySkinName"></span><em>DRAG TO ROTATE</em></div>
+ <div class="card">
+ <div class="eyebrow">A NEW 3D BATTLE ROYALE</div><h1>DROPZONE<br><span>ROYALE</span></h1>
+ <p class="subtitle" id="subtitle">Explore a huge island, collect supplies, and outlast 48 rival bots. Stay inside the shrinking storm circle.</p>
+ <div class="statStrip"><div><b>48</b><span>RIVAL BOTS</span></div><div><b>1760²</b><span>ISLAND SIZE</span></div><div><b>6:00</b><span>DAY / NIGHT</span></div></div>
+ <div class="pickLabel">CHOOSE YOUR PLATFORM</div>
+ <div id="modePicker"><button id="pcMode" class="modeBtn"><span class="ico">🖥️</span>PC</button><button id="mobileMode" class="modeBtn"><span class="ico">📱</span>MOBILE</button></div>
+ <button id="startBtn" style="display:none">SOLO · VS BOTS</button>
+ <button id="rankedBtn" type="button" style="display:none" title="Solo vs MUCH smarter bots. Earn rank points.">RANKED</button>
+ <input id="mpName" class="mpName" type="text" maxlength="16" placeholder="YOUR NAME" autocomplete="off" spellcheck="false" aria-label="Player name" style="display:none">
+ <button id="mpBtn" type="button" style="display:none">MULTIPLAYER</button>
+ <button id="rankedMpBtn" type="button" style="display:none" title="Online ranked: separate lobby, real players only, rank points saved on the server. Needs a username.">RANKED ONLINE</button>
+ <div id="mpLobby" style="display:none"><div class="lobbyTitle">ONLINE LOBBY</div><div id="mpStatus">Connecting…</div><div id="botVote" class="botVote"><div class="voteLabel">FILL EMPTY SLOTS WITH BOTS?</div><div class="voteBtns"><button id="voteYes" type="button">YES</button><button id="voteNo" type="button">NO</button></div><div id="voteTally">YES 0 · NO 0</div></div>
+ <button id="mpLeave" class="secondaryBtn" type="button">LEAVE LOBBY</button></div>
+ <button id="shopBtn" class="secondaryBtn" type="button">🛍 SKIN SHOP · 🪙 <span id="shopBadge">0</span></button>
+ <button id="warBtn" class="secondaryBtn" type="button">⚔ WARPASS</button>
+ <button id="menuSettings" class="secondaryBtn">SETTINGS</button>
+ <div class="controls" id="controlGuide"><div><b>W A S D</b> — Move</div><div><b>MOUSE</b> — Look around / aim</div><div><b>LEFT CLICK</b> — Fire</div><div><b>SHIFT</b> — Sprint</div><div><b>R</b> — Reload</div></div>
+ <div class="foot" id="modeFoot">Choose PC or Mobile to see your controls.</div>
+ </div></div>
+<div id="settingsPanel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+ <section class="settingsCard">
+  <button id="closeSettings" class="closeSettings" aria-label="Close settings">×</button>
+  <div class="eyebrow">GAME OPTIONS</div>
+  <h2 id="settingsTitle">SETTINGS</h2>
+  <p class="settingsIntro">Choose the visual style that works best for your device.</p>
+  <div class="settingRow">
+   <div class="settingCopy"><strong>OLD GRAPHICS</strong><small>ON uses the original lighter look. OFF enables the enhanced world details.</small></div>
+   <button id="oldGraphicsToggle" class="toggleSwitch" type="button" aria-pressed="false"><span></span><b id="oldGraphicsState">OFF</b></button>
+  </div>
+  <p id="graphicsDescription" class="graphicsDescription">Enhanced graphics are active: textured ground, extra foliage, and detailed structures.</p>
+  <div class="settingRow performanceSetting">
+   <div class="settingCopy"><strong>PERFORMANCE BOOST</strong><small>ON prioritizes smoother FPS by reducing render resolution and switching distant bots to lighter models sooner.</small></div>
+   <button id="performanceToggle" class="toggleSwitch" type="button" aria-pressed="true"><span></span><b id="performanceState">ON</b></button>
+  </div>
+  <p id="performanceDescription" class="graphicsDescription">Performance Boost is ON for smoother play.</p>
+  <div class="settingRow">
+   <div class="settingCopy"><strong>FIRST PERSON</strong><small>ON puts the camera in your character's eyes with a rifle in view. OFF uses the third-person camera behind your character.</small></div>
+   <button id="firstPersonToggle" class="toggleSwitch" type="button" aria-pressed="false"><span></span><b id="firstPersonState">OFF</b></button>
+  </div>
+  <p id="firstPersonDescription" class="graphicsDescription">First person is OFF: third-person camera behind your character.</p>
+  <div class="chunkSetting">
+   <div class="chunkSettingHeading"><strong>WORLD CHUNKS</strong><output id="chunkDistanceValue" for="chunkDistanceSlider">3</output></div>
+   <input id="chunkDistanceSlider" class="chunkSlider" type="range" min="1" max="8" step="1" value="3" aria-label="World chunk view distance">
+   <div class="chunkScaleLabels"><span>FEWER · SMOOTHER</span><span>MORE · FARTHER VIEW</span></div>
+   <p id="chunkDescription" class="graphicsDescription">Balanced view · recommended for most devices.</p>
+  </div>
+  <div class="chunkSetting" id="musicSetting">
+   <div class="chunkSettingHeading"><strong>LOBBY MUSIC VOLUME</strong><output id="musicVolumeValue" for="musicVolumeSlider">50%</output></div>
+   <input id="musicVolumeSlider" class="chunkSlider" type="range" min="0" max="100" step="1" value="50" aria-label="Lobby music volume">
+   <div class="chunkScaleLabels"><span>MUTE</span><span>LOUD</span></div>
+   <p id="musicDescription" class="graphicsDescription">Music plays in the lobby and stops when a match starts.</p>
+  </div>
+  <div class="chunkSetting" id="sfxSetting">
+   <div class="chunkSettingHeading"><strong>SOUND EFFECTS VOLUME</strong><output id="sfxVolumeValue" for="sfxVolumeSlider">70%</output></div>
+   <input id="sfxVolumeSlider" class="chunkSlider" type="range" min="0" max="100" step="1" value="70" aria-label="Sound effects volume">
+   <div class="chunkScaleLabels"><span>MUTE</span><span>LOUD</span></div>
+   <p id="sfxDescription" class="graphicsDescription">Footsteps, gunshots, reloads, pickups and hits. Other players' sounds get quieter with distance.</p>
+  </div>
+  <div class="chunkSetting" id="usernameSetting">
+   <div class="chunkSettingHeading"><strong>USERNAME</strong></div>
+   <div class="renameRow"><input id="renameInput" maxlength="16" placeholder="NEW USERNAME" autocomplete="off" spellcheck="false" aria-label="New username"><button id="renameBtn" type="button">CHANGE</button></div>
+   <p id="renameInfo" class="graphicsDescription"></p><p id="renameMsg" class="graphicsDescription" role="status"></p>
+  </div>
+  <div id="mobileAimRow" class="settingRow mobileFullscreenSetting">
+   <div class="settingCopy"><strong>AIM ASSIST</strong><small>Gently pulls your aim toward a nearby enemy while you hold FIRE. Weak on purpose. Solo and ranked matches vs bots only.</small></div>
+   <button id="aimAssistToggle" class="toggleSwitch" type="button" aria-pressed="true"><span></span><b id="aimAssistState">ON</b></button>
+  </div>
+  <div id="mobileFullscreenRow" class="settingRow mobileFullscreenSetting">
+   <div class="settingCopy"><strong>MOBILE FULLSCREEN</strong><small id="mobileFullscreenStatus">Expand the game to fill your phone screen. Availability depends on your browser.</small></div>
+   <button id="mobileFullscreenButton" class="fullscreenSettingButton" type="button">ENTER</button>
+  </div>
+  <button id="doneSettings" class="doneSettings">DONE</button>
+ </section>
+</div>
+<div id="shopPanel" role="dialog" aria-modal="true" aria-labelledby="shopTitle">
+ <section class="shopCard">
+  <button id="closeShop" class="closeSettings" aria-label="Close shop">×</button>
+  <div class="eyebrow">LOCKER</div>
+  <h2 id="shopTitle">SKIN SHOP</h2>
+  <div class="shopTop"><div class="coinBox">🪙 <b id="shopCoins">0</b></div><p class="shopHint">Earn coins by playing: 20 per match, 10 per elimination, 100 for a win, up to a maximum of 100 coins per match. Skins are cosmetic only.</p></div>
+  <div id="shopMsg" class="shopMsg" role="status"></div>
+  <div id="skinGrid" class="skinGrid"></div>
+  <button id="doneShop" class="doneSettings">DONE</button>
+ </section>
+</div>
+<div id="warPanel" role="dialog" aria-modal="true" aria-labelledby="warTitle">
+ <section class="shopCard">
+  <button id="closeWar" class="closeSettings" aria-label="Close WarPass">×</button>
+  <div class="eyebrow">BATTLE PASS</div>
+  <h2 id="warTitle">WARPASS</h2>
+  <div id="warMsg" class="shopMsg" role="status"></div>
+  <div id="warBody"></div>
+  <button id="doneWar" class="doneSettings">DONE</button>
+ </section>
+</div>
+<div id="mobileControls" aria-label="Mobile game controls">
+ <div id="stickBase"><div id="stickKnob"></div></div>
+ <div id="lookHint">DRAG TO LOOK</div>
+ <div id="mobileActions"><button id="fireTouch">FIRE</button><button id="sprintTouch">RUN</button><button id="reloadTouch">RELOAD</button></div>
+</div>
+<button id="friendsBtn" type="button" aria-label="Open friends">👥 FRIENDS<i id="friendsBadge"></i></button>
+<div id="friendsPanel" role="dialog" aria-label="Friends">
+ <div class="fpHead"><b>FRIENDS</b><button id="closeFriends" type="button" aria-label="Close friends">×</button></div>
+ <div id="fpClaim"><input id="fpUserInput" maxlength="16" placeholder="CHOOSE A USERNAME" autocomplete="off" spellcheck="false" aria-label="Choose a username"><button id="fpClaimBtn" type="button">CLAIM</button></div>
+ <div id="fpMe"></div>
+ <div id="fpAdd"><input id="fpAddInput" maxlength="24" placeholder="USERNAME OR NAME#TAG" title="Type a username. If several players use it you can choose which one. Or type NAME#TAG to pick one directly." autocomplete="off" spellcheck="false" aria-label="Friend username"><button id="fpAddBtn" type="button">ADD</button></div>
+ <div id="fpMsg" role="status"></div>
+ <div id="fpList"></div>
+</div>
+<div id="inviteBox" role="alert"><span id="inviteText"></span><button id="inviteJoin" type="button">JOIN</button><button id="inviteNo" type="button" aria-label="Dismiss">✕</button></div>
+<script src="terrain.js"></script>
+<script type="module" src="game.js"></script>
+</body>
+</html>

@@ -30,16 +30,17 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => 
 
 // ---------- game constants (must match game.js) ----------
 const T = require('./terrain.js'); // shared height function: hills and lakes (same file the browser loads)
-const PLAYABLE_EDGE = 636;          // 106 * MAP_SCALE (MAP_SCALE = 6; must match game.js)
-const ZONE_START = 564;             // 94 * MAP_SCALE
-const ZONE_END = 102;               // 17 * MAP_SCALE
+const MAP_SCALE = T.MAP_SCALE;      // from terrain.js, same as the browser
+const PLAYABLE_EDGE = 106 * MAP_SCALE;
+const ZONE_START = 94 * MAP_SCALE;
+const ZONE_END = 17 * MAP_SCALE;
 const ZONE_DELAY = 12;              // seconds before the storm starts closing
 const ZONE_DURATION = 720;          // seconds to close fully (longer because the island is bigger)
 const STORM_DAMAGE = 6;             // per second outside the zone
 const PLAYER_DAMAGE = 27;
 const BULLET_SPEED = 57, BULLET_LIFE = 1.45;
 const MAX_SPEED = 17;               // sprint speed in units/second
-const PICKUP_COUNT = 800; // 50 * (6/1.5)^2: must equal PICKUP_COUNT in game.js
+const PICKUP_COUNT = Math.round(50 * (MAP_SCALE / 1.5) ** 2); // same formula as game.js
 const TICK_HZ = 15;
 const MAX_MSG = 2048;               // bytes; real messages are far smaller
 const BOT_FILL_TO = Math.min(MAX_PLAYERS, Number(process.env.BOT_FILL_TO) || MAX_PLAYERS); // match size when the lobby votes for bots
@@ -580,7 +581,7 @@ function launchMatch(S) {
   const m = { ranked: !!S.ranked, id: nextMatchId++, players: new Map(), bots: new Map(), t0: t, alive: total, humansAlive: list.length, total, claimed: new Set(), shots: new Map(), ended: false, lastStorm: t, lastTick: t };
   const base = Math.random() * Math.PI * 2, slots = Array.from({ length: total }, (_, i) => i);
   for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
-  const spawn = k => { const a = base + (slots[k] / total) * Math.PI * 2 + (Math.random() - 0.5) * 0.25, r = 281 + Math.random() * 160; return [Math.sin(a) * r, Math.cos(a) * r]; };
+  const spawn = k => { const a = base + (slots[k] / total) * Math.PI * 2 + (Math.random() - 0.5) * 0.25, r = 47 * MAP_SCALE + Math.random() * 27 * MAP_SCALE; return [Math.sin(a) * r, Math.cos(a) * r]; };
   list.forEach((c, i) => {
     const [x, z] = spawn(i);
     Object.assign(c, { ranked: false, place: 0, match: m, state: 'playing', alive: true, hp: 100, sh: 50, kills: 0, x, z, yaw: 0, flags: 0, lastSt: m.t0, lastShot: 0, violations: 0, skin: c.pref >= 0 ? c.pref : 1 + (i % (SKIN_COUNT - 1)) });

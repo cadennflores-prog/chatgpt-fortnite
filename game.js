@@ -3,7 +3,7 @@ import * as THREE from 'three';
 const canvas=document.querySelector('#game');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',stencil:false,depth:true});
 // The island is 50% wider and longer than the original arena. Keep all world systems tied to these dimensions.
-const MAP_SCALE=6; // world size multiplier: 1.5 = 330x330 units, 2 = 440x440, 3 = 660x660, 4 = 880x880, 5 = 1100x1100, 6 = 1320x1320. Change it here (and in server.js) to resize the island.
+const MAP_SCALE=(window.DZTerrain||{}).MAP_SCALE||6; // set in terrain.js (one setting for game and server). // world size multiplier: 1.5 = 330x330 units, 2 = 440x440, 3 = 660x660, 4 = 880x880, 5 = 1100x1100, 6 = 1320x1320. Change it here (and in server.js) to resize the island.
 const AREA_K=(MAP_SCALE/1.5)**2; // how much more ground there is than the 1.5 size, used to keep scenery and loot density the same
 const PICKUP_COUNT=Math.round(50*AREA_K); // MUST equal PICKUP_COUNT in server.js (800 at MAP_SCALE 6)
 const MAP_SIZE=220*MAP_SCALE;
@@ -204,7 +204,7 @@ function roadWet(ax,az,bx,bz){const n=Math.ceil(Math.hypot(bx-ax,bz-az)/9);for(l
 (function buildRoads(){
  const n=HUT_SITES.length,seen=new Set(),edges=[];
  const link=(i,j,near)=>{const k=i<j?i*1000+j:j*1000+i;if(seen.has(k)){if(near)edges.find(e=>(e.i===i&&e.j===j)||(e.i===j&&e.j===i)).near=true;return}seen.add(k);const a=HUT_SITES[i],b=HUT_SITES[j];edges.push({i,j,near,l:Math.hypot(a[0]-b[0],a[1]-b[1]),dry:!roadWet(a[0],a[1],b[0],b[1])})};
- for(let i=0;i<n;i++){const ds=[];for(let j=0;j<n;j++)if(j!==i)ds.push([Math.hypot(HUT_SITES[i][0]-HUT_SITES[j][0],HUT_SITES[i][1]-HUT_SITES[j][1]),j]);ds.sort((a,b)=>a[0]-b[0]);for(let k=0;k<ds.length&&ds[k][0]<300;k++)link(i,ds[k][1],k<2)}
+ for(let i=0;i<n;i++){const ds=[];for(let j=0;j<n;j++)if(j!==i)ds.push([Math.hypot(HUT_SITES[i][0]-HUT_SITES[j][0],HUT_SITES[i][1]-HUT_SITES[j][1]),j]);ds.sort((a,b)=>a[0]-b[0]);for(let k=0;k<ds.length&&ds[k][0]<300*MAP_SCALE/6;k++)link(i,ds[k][1],k<2)}
  const par=Array.from({length:n},(_,i)=>i),find=a=>par[a]===a?a:(par[a]=find(par[a])),keep=[];
  for(const e of edges.slice().sort((a,b)=>a.l-b.l)){if(!e.dry)continue;const a=find(e.i),b=find(e.j);if(a!==b){par[a]=b;keep.push(e)}}
  for(const e of edges)if(e.dry&&e.near&&!keep.includes(e)&&Math.random()<.5)keep.push(e); // a few extra loops so it is not just a tree
