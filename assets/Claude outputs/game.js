@@ -396,7 +396,38 @@ function createRifle(accentColor){
  const muzzleFlash=new THREE.Mesh(new THREE.ConeGeometry(.135,.34,7),new THREE.MeshBasicMaterial({color:0xffd77b,transparent:true,opacity:0,depthWrite:false}));muzzleFlash.rotation.x=-Math.PI/2;muzzleFlash.position.set(0,.035,-1.31);rifle.add(muzzleFlash);
  rifle.userData={magazine,bolt,muzzleFlash};return rifle;
 }
-const skinMaterialCache=new Map(),lodGeometryCache=new Map();
+const skinMaterialCache=new Map(),lodGeometryCache=new Map(),detailGeometryCache=new Map();
+// Extra character detail (comms, goggles, pouches, grenades, straps, gloves, shin guards...). Each group of details is merged into ONE
+// vertex-coloured mesh per skin and body part, so the extra look costs only a few draw calls per fighter.
+const detailGeo={
+ neck:new THREE.CylinderGeometry(.3,.36,.16,8),pad:new THREE.BoxGeometry(.34,.13,.42),rib:new THREE.BoxGeometry(.12,.4,.3),pouch:new THREE.BoxGeometry(.17,.17,.11),buckle:new THREE.BoxGeometry(.15,.1,.04),
+ gren:new THREE.CylinderGeometry(.065,.065,.2,6),canister:new THREE.CylinderGeometry(.1,.1,.5,8),antenna:new THREE.CylinderGeometry(.012,.012,.75,4),strap:new THREE.BoxGeometry(.08,.62,.05),
+ ear:new THREE.CylinderGeometry(.09,.09,.08,8),mic:new THREE.BoxGeometry(.03,.03,.24),goggle:new THREE.BoxGeometry(.52,.12,.1),lens:new THREE.BoxGeometry(.42,.08,.02),
+ chin:new THREE.BoxGeometry(.5,.04,.04),mask:new THREE.BoxGeometry(.34,.14,.1),
+ glove:new THREE.SphereGeometry(.14,8,6),wrist:new THREE.BoxGeometry(.2,.07,.2),elbow:new THREE.SphereGeometry(.17,8,6),
+ shin:new THREE.BoxGeometry(.26,.34,.07),toe:new THREE.BoxGeometry(.38,.1,.2),thigh:new THREE.BoxGeometry(.1,.2,.2)
+};
+function characterDetailGeometry(kind,skinKey,side){
+ const key=kind+skinKey+':'+side,hit=detailGeometryCache.get(key);if(hit)return hit;
+ const p=SKINS[skinKey],d=detailGeo,parts=[];const A=(geo,pos,color,rot=[0,0,0])=>parts.push({geo,pos,rot,color});
+ if(kind==='torso'){
+  A(d.neck,[0,1.9,0],p.armor);
+  for(const sd of [-1,1]){
+   A(d.pad,[sd*.56,1.82,0],p.armor,[0,0,sd*.22]);A(d.rib,[sd*.46,1.35,-.12],p.gear);
+   A(d.canister,[sd*.38,1.3,.5],p.gear);A(d.strap,[sd*.22,1.5,-.49],0x202b36);
+   A(d.ear,[sd*.34,2.28,0],p.gear,[0,0,Math.PI/2]);A(d.gren,[sd*.2,1.12,-.5],p.accent);
+   A(d.pouch,[sd*.32,.9,-.28],p.gear);
+  }
+  A(d.pouch,[0,.9,-.3],p.gear);A(d.buckle,[0,.9,-.27],p.accent);
+  A(d.antenna,[.25,1.95,.55],0x202b36);A(d.mic,[.34,2.2,-.12],0x202b36);
+  A(d.goggle,[0,2.5,-.32],0x202b36);A(d.lens,[0,2.5,-.375],p.accent);A(d.chin,[0,2.07,-.24],0x202b36);A(d.mask,[0,2.12,-.3],0x202b36);
+ }else if(kind==='arm'){
+  A(d.glove,[side*.09,-.93,-.33],0x202b36);A(d.wrist,[side*.085,-.83,-.3],p.accent);A(d.elbow,[side*.08,-.47,-.12],p.accent);
+ }else{
+  A(d.shin,[0,-.52,-.15],p.armor);A(d.toe,[0,-.65,-.38],0x202b36);A(d.thigh,[side*.22,-.2,.02],p.gear);
+ }
+ const g=mergeCharacterParts(parts);detailGeometryCache.set(key,g);return g;
+}
 const lodMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.72,metalness:.04});
 function makeCharacter(isBot=false,skinIndex=0){
  const p=SKINS[skinIndex%SKINS.length],g=new THREE.Group();
@@ -407,6 +438,7 @@ function makeCharacter(isBot=false,skinIndex=0){
  const addMesh=(parent,geo,material,pos=[0,0,0],rot=[0,0,0])=>{
   const mesh=new THREE.Mesh(geo,material);mesh.position.set(...pos);mesh.rotation.set(...rot);mesh.castShadow=false;mesh.receiveShadow=true;parent.add(mesh);return mesh;
  };
+ const addDetail=(parent,geo)=>{const m=new THREE.Mesh(geo,lodMaterial);m.castShadow=false;m.receiveShadow=true;parent.add(m);return m};
  const torso=new THREE.Group();torso.position.y=0;g.add(torso);
  addMesh(torso,characterGeo.body,suit,[0,1.3,0]);
  addMesh(torso,characterGeo.chest,armor,[0,1.43,-.405]);
@@ -424,6 +456,7 @@ function makeCharacter(isBot=false,skinIndex=0){
  else if(style===3){addMesh(torso,characterGeo.horn,accent,[-.25,2.62,.02],[0,0,.42]);addMesh(torso,characterGeo.horn,accent,[.25,2.62,.02],[0,0,-.42]);}
  else if(style===4)addMesh(torso,characterGeo.helmetBand,accent,[0,2.43,-.12]);
  else {addMesh(torso,characterGeo.helmetSide,accent,[-.37,2.34,0]);addMesh(torso,characterGeo.helmetSide,accent,[.37,2.34,0]);}
+ addDetail(torso,characterDetailGeometry('torso',skinKey,0));
  const arms=[],legs=[];
  for(const side of [-1,1]){
   const arm=new THREE.Group();arm.position.set(side*.55,1.73,-.03);torso.add(arm);arms.push(arm);
@@ -431,10 +464,12 @@ function makeCharacter(isBot=false,skinIndex=0){
   addMesh(arm,characterGeo.arm,suit,[side*.035,-.31,-.035],[0,0,side*-.12]);
   addMesh(arm,characterGeo.arm,armor,[side*.08,-.59,-.22],[.28,0,side*-.18]);
   addMesh(arm,characterGeo.arm,dark,[side*.08,-.78,-.29],[.2,0,side*-.15]);
+  addDetail(arm,characterDetailGeometry('arm',skinKey,side));
   const leg=new THREE.Group();leg.position.set(side*.235,.82,.015);g.add(leg);legs.push(leg);
   addMesh(leg,characterGeo.leg,pants,[0,-.29,.015]);
   addMesh(leg,characterGeo.knee,accent,[0,-.33,-.176]);
   addMesh(leg,characterGeo.boot,bootMat,[0,-.68,-.12]);
+  addDetail(leg,characterDetailGeometry('leg',skinKey,side));
  }
  // Textured rifle sits across the chest. Both articulated arms are posed around it for a two-handed hold.
  const weapon=createRifle(p.accent);weapon.position.set(.055,1.19,-.46);torso.add(weapon);
