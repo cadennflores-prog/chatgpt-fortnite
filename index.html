@@ -19,13 +19,16 @@
   <div class="panel stat"><small>HEALTH</small><div class="number" id="hpNum">100</div><div class="bar"><div class="fill green" id="hpBar"></div></div></div>
   <div class="panel stat"><small>SHIELD</small><div class="number" id="shieldNum">50</div><div class="bar"><div class="fill blue" id="shieldBar"></div></div></div>
  </div>
- <div class="panel" id="right"><small class="micro">PLAYERS LEFT</small><div id="remaining">49</div><div id="zoneText">SAFE ZONE</div></div>
+ <div class="panel" id="right"><small class="micro">PLAYERS LEFT</small><div id="remaining">49</div><div id="remainSub" class="micro">OF 49 STARTED</div><div id="zoneText">SAFE ZONE</div></div>
+ <div id="killfeed" aria-live="polite"></div>
  <div class="panel" id="bottom"><div class="micro">PULSE BLASTER</div><div><span id="ammo">30</span> <small style="color:#afc2d2">/ ∞</small></div><div style="font-size:10px;color:#a9bfd0;font-weight:800;letter-spacing:.08em">ELIMINATIONS: <b id="kills">0</b></div></div>
- <canvas id="minimap" width="304" height="304"></canvas>
+ <canvas id="minimap" width="304" height="304" title="Click or press M for the full map"></canvas><div id="minimapHint">M · MAP</div>
+ <div id="spectateBar"><small>ELIMINATED — SPECTATING</small><b id="specName">—</b><div class="specBtns"><button id="specPrev" aria-label="Previous player">◀</button><button id="specNext" aria-label="Next player">▶</button><button id="specLeave">LEAVE MATCH</button></div><em>A / D or ◀ ▶ switch player · ENTER leave match</em></div>
  <div id="crosshair"><i></i></div><div id="toast"></div>
  <button id="hudSettings" aria-label="Open settings" title="Settings">⚙ SETTINGS</button>
  <div id="tips">WASD MOVE · MOVE MOUSE TO LOOK · LEFT CLICK FIRE · SHIFT SPRINT · R RELOAD · ESC PAUSE</div>
 </div>
+<div id="mapOverlay" aria-hidden="true"><div class="mapBox"><div class="mapHead"><b>ISLAND MAP</b><span>M or click to close</span></div><canvas id="bigMap" width="760" height="760"></canvas><div class="mapLegend"><i class="lgYou"></i>You <i class="lgPing"></i>Gunfire / noise <i class="lgTown"></i>Town <i class="lgSafe"></i>Safe zone</div></div></div>
 <div id="overlay">
  <div class="bgFx" aria-hidden="true">
   <i class="ring r1"></i><i class="ring r2"></i><i class="ring r3"></i><i class="ring r4"></i>
@@ -144,6 +147,7 @@
  <div id="fpList"></div>
 </div>
 <div id="inviteBox" role="alert"><span id="inviteText"></span><button id="inviteJoin" type="button">JOIN</button><button id="inviteNo" type="button" aria-label="Dismiss">✕</button></div>
+<script src="terrain.js"></script>
 <script type="module" src="game.js"></script>
 </body>
 </html>

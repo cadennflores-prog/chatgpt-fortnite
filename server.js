@@ -29,6 +29,7 @@ const TRUST_PROXY = process.env.TRUST_PROXY === '1'; // set to 1 when behind a r
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
 
 // ---------- game constants (must match game.js) ----------
+const T = require('./terrain.js'); // shared height function: hills and lakes (same file the browser loads)
 const PLAYABLE_EDGE = 636;          // 106 * MAP_SCALE (MAP_SCALE = 6; must match game.js)
 const ZONE_START = 564;             // 94 * MAP_SCALE
 const ZONE_END = 102;               // 17 * MAP_SCALE
@@ -50,7 +51,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const r2 = v => Math.round(v * 100) / 100;
 
 // ---------- static file serving (only the three game files) ----------
-const STATIC = { '/': 'index.html', '/index.html': 'index.html', '/style.css': 'style.css', '/game.js': 'game.js', '/assets/Beneath_the_Frosted_Pines.mp3': 'assets/Beneath_the_Frosted_Pines.mp3', '/Beneath_the_Frosted_Pines.mp3': 'Beneath_the_Frosted_Pines.mp3' };
+const STATIC = { '/': 'index.html', '/index.html': 'index.html', '/style.css': 'style.css', '/game.js': 'game.js', '/terrain.js': 'terrain.js', '/assets/Beneath_the_Frosted_Pines.mp3': 'assets/Beneath_the_Frosted_Pines.mp3', '/Beneath_the_Frosted_Pines.mp3': 'Beneath_the_Frosted_Pines.mp3' };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mp3': 'audio/mpeg' };
 
 const connections = new Map(); // id -> connection
@@ -146,7 +147,7 @@ function onConnect(socket, ip) {
   });
   socket.on('error', () => {});
   socket.on('close', () => onDisconnect(c));
-  send(c, { t: 'hello', id: c.id, v: 7 }); // v7 = ranked online lobby + server-side rank points, v6 = lobby invites, v5 = lobby roster (names + skins + friend flags), v2 = honours the chosen skin, v3 = accounts + friends, v4 = account ids, shared names, friend picker
+  send(c, { t: 'hello', id: c.id, v: 8 }); // v8 = terrain heights + spectating after death (snapshots keep flowing to eliminated players), v7 = ranked online lobby + server-side rank points, v6 = lobby invites, v5 = lobby roster (names + skins + friend flags), v2 = honours the chosen skin, v3 = accounts + friends, v4 = account ids, shared names, friend picker
 }
 
 function parseFrames(c) {
@@ -636,7 +637,8 @@ function onShoot(c, m, now) {
   if (c.state !== 'playing' || !c.alive) return;
   if (now - c.lastShot < 80) return; // fire-rate limit (real cooldown is 115ms)
   if (!isVec3(m.o) || !isVec3(m.d)) return;
-  if (Math.hypot(m.o[0] - c.x, m.o[2] - c.z) > 8 || m.o[1] < 0 || m.o[1] > 6) return; // must start near the shooter
+  const gy = T.H(c.x, c.z);
+  if (Math.hypot(m.o[0] - c.x, m.o[2] - c.z) > 8 || m.o[1] < gy - 1.5 || m.o[1] > gy + 6) return; // must start near the shooter
   const len = Math.hypot(m.d[0], m.d[1], m.d[2]);
   if (len < 0.001) return;
   c.lastShot = now;
@@ -655,7 +657,7 @@ function onHit(c, m, now) { // sent by the VICTIM's client: "bullet (s,i) hit me
   const match = c.match, sid = m.s | 0, rec = match.shots.get(sid + ':' + (m.i | 0));
   if (!rec || rec.used || sid === c.id) return;
   if (now - rec.t > 2200 || now - match.t0 < SPAWN_PROTECT_MS) return;
-  if (pointSegDist(c.x, 1.3, c.z, rec.o, rec.d, BULLET_SPEED * BULLET_LIFE) > 4.5) return; // bullet never went near you
+  if (pointSegDist(c.x, T.H(c.x, c.z) + 1.3, c.z, rec.o, rec.d, BULLET_SPEED * BULLET_LIFE) > 4.5) return; // bullet never went near you
   rec.used = true;
   damage(match, c, rec.dmg || PLAYER_DAMAGE, match.players.get(sid) || match.bots.get(sid) || null);
 }
@@ -681,6 +683,8 @@ function damage(m, v, amount, killer) {
   else if (!v.isBot) send(v, { t: 'hp', hp: Math.ceil(v.hp), sh: Math.ceil(v.sh) });
 }
 
+function humansPresent(m) { for (const c of m.players.values()) if (!c.gone && !c.closing) return true; return false; }
+
 function kill(m, v, killer) {
   if (!v.alive) return;
   v.alive = false; m.alive--; if (!v.isBot) m.humansAlive--;
@@ -688,7 +692,7 @@ function kill(m, v, killer) {
   if (killer && killer !== v) killer.kills++;
   broadcast(m, { t: 'kill', v: v.id, vn: v.name, k: killer && killer !== v ? killer.id : 0, kn: killer && killer !== v ? killer.name : '', a: m.alive, place: m.alive + 1, total: m.total });
   if (!v.isBot) awardRank(m, v, v.place);
-  if (m.alive <= 1 || m.humansAlive <= 0) endMatch(m);
+  if (m.alive <= 1 || !humansPresent(m)) endMatch(m);
 }
 
 function endMatch(m) {
@@ -771,11 +775,11 @@ function botThink(m, b, now, dt, zr) {
   b.burstLeft--; b.shotT = 0.11 + Math.random() * 0.04;
   if (b.burstLeft <= 0) b.nextShot = now + (1100 + Math.random() * 900) * (1.25 - 0.5 * b.skill);
   // aim where the target is going, with an error that grows with distance and shrinks with skill
-  const oy = 1.4, tvx = tgt.vx || 0, tvz = tgt.vz || 0, tv = Math.hypot(tvx, tvz);
+  const gyB = T.H(b.x, b.z), oy = gyB + 1.4, tvx = tgt.vx || 0, tvz = tgt.vz || 0, tv = Math.hypot(tvx, tvz);
   const t = interceptTime(tgt.x - b.x, tgt.z - b.z, tvx, tvz, BULLET_SPEED), lead = 0.55 + 0.45 * b.skill;
   const sigma = (0.075 - 0.055 * b.skill) * (1 + Math.min(1, tv / 12) * 0.35) * (moving ? 1.15 : 1) * (1 + b.shotIdx * 0.18);
   b.shotIdx++;
-  let ax = tgt.x + tvx * t * lead, az = tgt.z + tvz * t * lead, ay = 1.25;
+  let ax = tgt.x + tvx * t * lead, az = tgt.z + tvz * t * lead, ay = T.H(tgt.x, tgt.z) + 1.25;
   const hx = ax - b.x, hz = az - b.z, hl = Math.hypot(hx, hz) || 1, err = gauss() * sigma * hl;
   ax += -hz / hl * err; az += hx / hl * err; ay += gauss() * sigma * hl * 0.5;
   let sx = ax - b.x, sy = ay - oy, sz = az - b.z; const sl = Math.hypot(sx, sy, sz) || 1;
@@ -798,7 +802,7 @@ function botsUpdate(m, now, dt, zr) {
     const p0 = [s.o[0] + s.d[0] * BULLET_SPEED * (a0 - s.t) / 1000, s.o[1] + s.d[1] * BULLET_SPEED * (a0 - s.t) / 1000, s.o[2] + s.d[2] * BULLET_SPEED * (a0 - s.t) / 1000];
     const p1 = [s.o[0] + s.d[0] * BULLET_SPEED * (a1 - s.t) / 1000, s.o[1] + s.d[1] * BULLET_SPEED * (a1 - s.t) / 1000, s.o[2] + s.d[2] * BULLET_SPEED * (a1 - s.t) / 1000];
     for (const b of m.bots.values()) {
-      if (!b.alive || segPointDist(b.x, 1.3, b.z, p0, p1) > 1.4) continue;
+      if (!b.alive || segPointDist(b.x, T.H(b.x, b.z) + 1.3, b.z, p0, p1) > 1.4) continue;
       s.used = true;
       damage(m, b, PLAYER_DAMAGE, m.players.get(s.by) || null);
       break;
@@ -822,7 +826,7 @@ function matchTick(m) {
   for (const c of m.players.values()) if (c.alive) arr.push([c.id, r2(c.x), r2(c.z), r2(c.yaw), c.flags]);
   for (const c of m.bots.values()) if (c.alive) arr.push([c.id, r2(c.x), r2(c.z), r2(c.yaw), c.flags]);
   const msg = JSON.stringify({ t: 'snap', p: arr, zr: r2(zr), a: m.alive });
-  for (const c of m.players.values()) if (c.alive) sendRaw(c, msg);
+  for (const c of m.players.values()) sendRaw(c, msg); // eliminated players keep receiving snapshots so they can spectate
 }
 
 // ---------- disconnects, timers ----------
@@ -835,6 +839,7 @@ function onDisconnect(c) {
   if (n <= 0) ipCounts.delete(c.ip); else ipCounts.set(c.ip, n);
   for (const S of [lobby, lobbyR]) if (S.delete(c)) updateLobby(S);
   if (c.match && !c.match.ended && c.alive) kill(c.match, c, null); // leaving = eliminated
+  else if (c.match && !c.match.ended && !humansPresent(c.match)) endMatch(c.match); // the last spectator left
 }
 
 setInterval(() => { for (const m of [...matches]) matchTick(m); }, 1000 / TICK_HZ);

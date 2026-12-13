@@ -316,3 +316,11 @@ CENTRAL CITY UPDATE (game.js only; server.js, index.html and style.css are uncha
 - The minimap shows the city blocks and the roads. The final storm circles close on the city, so the endgame happens there.
 - Online matches use the same seeded world, so every player sees the same city. Everyone must have the new game.js.
 - To change it, see the "CITY POI" block near HUT_SITES in game.js: CITY_PITCH (block spacing), the CITY_LOTS loop (heights/colours), CITY_STREETS and the cars loop.
+
+MAP + TRACKING UPDATE (redeploy ALL files: server.js, terrain.js (NEW), game.js, index.html, style.css)
+- terrain.js is new and must sit next to game.js and server.js. It holds the hills, lakes and town list, and both the browser and the server use it.
+- Rolling hills, 8 lakes (wading is slower), sand shores, 65 dirt roads linking the huts, 8 named towns with a watchtower each ("PORT HAVEN" etc. shows when you enter).
+- Minimap now follows you (north-up) and shows terrain, towns, roads and the storm. Enemies appear when within 70 units (105 if sprinting) or for ~3 s after they fire. Press M or click the minimap for the full island map.
+- Kill feed (top right) and a PLAYERS LEFT counter that pulses on every elimination.
+- After you die you spectate: A/D or the arrows switch player, ENTER (or the button) leaves. Online needs server.js v8.
+- Tuning: terrain.js baseH() (hill height), LAKES generation, MM_HALF / RADAR_WALK / RADAR_RUN in game.js.
