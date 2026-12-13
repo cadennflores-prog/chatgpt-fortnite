@@ -564,7 +564,7 @@ document.addEventListener('mousemove',e=>{
  if(mouseLocked&&started&&!paused&&!mobileMode){
   const sensitivity=.0028;
   camYaw+=e.movementX*sensitivity;
-  camPitch=THREE.MathUtils.clamp(camPitch-e.movementY*sensitivity,-.3,.78);
+  camPitch=THREE.MathUtils.clamp(camPitch-e.movementY*sensitivity,pitchMin,pitchMax);
  }
 });
 document.addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;const k=e.key.toLowerCase();if(settingsOpen&&k==='escape'){e.preventDefault();closeSettings();return;}keys[k]=true;if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();if(k==='r')reloadWeapon();});
@@ -577,7 +577,7 @@ function moveStick(e){const r=stickBase.getBoundingClientRect(),cx=r.left+r.widt
 function resetStick(){stickId=null;touchMove.x=0;touchMove.y=0;stickKnob.style.transform='translate(0,0)';}
 stickBase.addEventListener('pointerup',resetStick);stickBase.addEventListener('pointercancel',resetStick);
 const lookSurface=document.querySelector('#game');lookSurface.addEventListener('pointerdown',e=>{if(!mobileMode||!started||e.clientX<innerWidth*.38)return;lookPointer=e.pointerId;lastLookX=e.clientX;lastLookY=e.clientY;lookSurface.setPointerCapture(lookPointer);});
-lookSurface.addEventListener('pointermove',e=>{if(!mobileMode||e.pointerId!==lookPointer)return;const dx=e.clientX-lastLookX,dy=e.clientY-lastLookY;lastLookX=e.clientX;lastLookY=e.clientY;camYaw+=dx*.006;camPitch=THREE.MathUtils.clamp(camPitch-dy*.005,-.3,.78);});
+lookSurface.addEventListener('pointermove',e=>{if(!mobileMode||e.pointerId!==lookPointer)return;const dx=e.clientX-lastLookX,dy=e.clientY-lastLookY;lastLookX=e.clientX;lastLookY=e.clientY;camYaw+=dx*.006;camPitch=THREE.MathUtils.clamp(camPitch-dy*.005,pitchMin,pitchMax);});
 function endLook(e){if(e.pointerId===lookPointer)lookPointer=null;}lookSurface.addEventListener('pointerup',endLook);lookSurface.addEventListener('pointercancel',endLook);
 const holdButton=(id,down,up=()=>{})=>{const el=document.querySelector(id);el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);down();});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,up));};
 holdButton('#fireTouch',()=>fireHeld=true,()=>fireHeld=false);holdButton('#sprintTouch',()=>keys.shift=true,()=>keys.shift=false);
@@ -735,7 +735,7 @@ function updateBullets(dt){for(let i=activeBulletCount-1;i>=0;i--){const q=bulle
 function updatePickups(dt){const now=performance.now()*.002;for(const p of pickups){if(p.taken)continue;p.group.rotation.y+=dt*1.2;p.group.position.y=.72+Math.sin(now+p.x)*.12;if(Math.hypot(p.x-player.pos.x,p.z-player.pos.z)<1.7){if((p.type==='health'&&player.health>=100)||(p.type==='shield'&&player.shield>=100)||(p.type==='ammo'&&player.ammo>=player.maxAmmo))continue;if(MP.active){if(!p.pending){p.pending=true;mpSend({t:'pk',i:pickups.indexOf(p),k:p.type})}continue}p.taken=true;scene.remove(p.group);sfxPickup();if(p.type==='health'){player.health=Math.min(100,player.health+28);showToast('HEALTH +28')}else if(p.type==='shield'){player.shield=Math.min(100,player.shield+28);showToast('SHIELD +28')}else{player.ammo=Math.min(player.maxAmmo,player.ammo+12);showToast('AMMO +12')}}}}
 function updateZone(dt){if(MP.active){setZoneRadius(MP.zr);return}zone.elapsed+=dt;const progress=THREE.MathUtils.clamp((zone.elapsed-12)/zone.duration,0,1);const r=zone.startRadius-(zone.startRadius-zone.minRadius)*progress;setZoneRadius(r);if(Math.hypot(player.pos.x-zone.x,player.pos.z-zone.z)>zone.radius){zone.nextDamage-=dt;if(zone.nextDamage<=0){applyDamage(player,6);zone.nextDamage=1}}else zone.nextDamage=0;for(const b of bots){if(b.alive&&Math.hypot(b.pos.x,b.pos.z)>zone.radius&&Math.random()<dt*.65){b.health-=4;if(b.health<=0){b.alive=false;scene.remove(b.group)}}}}
 const cameraForwardFlatScratch=new THREE.Vector3(),cameraDesiredScratch=new THREE.Vector3(),cameraTargetScratch=new THREE.Vector3();
-function updateCamera(dt){const forward=cameraForwardFlatScratch.set(Math.sin(camYaw),0,-Math.cos(camYaw));const desired=cameraDesiredScratch.copy(player.pos).addScaledVector(forward,-8.5);desired.y+=3.9;camera.position.lerp(desired,1-Math.exp(-dt*7));const target=cameraTargetScratch.copy(player.pos);target.y+=1.55;target.addScaledVector(cameraForward(),12);camera.lookAt(target);}
+function updateCamera(dt){if(firstPersonUpdate(dt))return;const forward=cameraForwardFlatScratch.set(Math.sin(camYaw),0,-Math.cos(camYaw));const desired=cameraDesiredScratch.copy(player.pos).addScaledVector(forward,-8.5);desired.y+=3.9;camera.position.lerp(desired,1-Math.exp(-dt*7));const target=cameraTargetScratch.copy(player.pos);target.y+=1.55;target.addScaledVector(cameraForward(),12);camera.lookAt(target);}
 function updateHUD(){hud.hp.textContent=Math.max(0,Math.ceil(player.health));hud.shield.textContent=Math.max(0,Math.ceil(player.shield));hud.hpBar.style.width=THREE.MathUtils.clamp(player.health,0,100)+'%';hud.shieldBar.style.width=THREE.MathUtils.clamp(player.shield,0,100)+'%';hud.ammo.textContent=player.ammo;hud.kills.textContent=player.kills;let alive=1;for(const b of bots)if(b.alive)alive++;hud.remaining.textContent=MP.active?MP.aliveCount:alive;hud.zone.textContent=Math.hypot(player.pos.x,player.pos.z)>zone.radius?'⚠ OUTSIDE STORM':'SAFE ZONE';}
 function drawMinimap(){const c=mctx,w=304,h=304,scale=MINIMAP_WORLD_SCALE;c.clearRect(0,0,w,h);c.fillStyle='#0b1e2b';c.fillRect(0,0,w,h);c.strokeStyle='#ffffff35';c.lineWidth=2;c.beginPath();c.arc(152,152,PLAYABLE_EDGE*scale,0,Math.PI*2);c.stroke();c.strokeStyle='#70e8ff';c.lineWidth=3;c.beginPath();c.arc(152,152,zone.radius*scale,0,Math.PI*2);c.stroke();c.fillStyle='#ff7777';for(const b of bots)if(b.alive){c.beginPath();c.arc(152+b.pos.x*scale,152+b.pos.z*scale,3.4,0,Math.PI*2);c.fill()}if(MP.active){c.fillStyle='#ff7777';for(const r of MP.players.values()){c.beginPath();c.arc(152+r.x*scale,152+r.z*scale,3.4,0,Math.PI*2);c.fill()}}c.fillStyle='#fff';c.beginPath();c.arc(152+player.pos.x*scale,152+player.pos.z*scale,5,0,Math.PI*2);c.fill();}
 function endMatch(won,msg){const earned=shopAward(won);gameOver=true;started=false;document.body.classList.remove('mobile-playing');document.querySelector('#mobileControls').style.display='none';document.exitPointerLock?.();overlay.style.display='grid';document.querySelector('.eyebrow').textContent=won?'CHAMPION':'MATCH OVER';document.querySelector('h1').innerHTML=won?'VICTORY<br><span>ROYALE</span>':'GAME<br><span>OVER</span>';subtitle.innerHTML=(msg||(won?'You survived the drop and cleared the arena.':'The arena got the better of you this time.'))+'<br><b>Eliminations: '+player.kills+'</b><br><b>+'+earned+' coins</b> · total '+shop.coins;startBtn.textContent='PLAY AGAIN';startBtn.style.display='inline-block';mpBtn.style.display='none';mpName.style.display='none';mpLobby.style.display='none';shopBtn.style.display='none';}
@@ -1088,6 +1088,50 @@ const lobbyPartGeo=new THREE.BufferGeometry();lobbyPartGeo.setAttribute('positio
 lobbyScene.add(new THREE.Points(lobbyPartGeo,new THREE.PointsMaterial({color:0x8defff,size:.06,transparent:true,opacity:.8,depthWrite:false})));
 const lobbyNameEl=document.querySelector('#lobbyName'),lobbySkinNameEl=document.querySelector('#lobbySkinName');
 let lobbyChar=null,lobbySkin=-1,lobbyOn=false,lobbyTime=0,lobbyDrag=0,lobbyDragging=false,lobbyLastX=0,lobbyLayoutKey='';
+
+// ---------- First-person view ----------
+// Settings toggle. ON: the camera sits at the character's eyes, the body is hidden and a rifle view model is drawn in front of
+// the camera (it recoils, bobs and reloads with you). OFF: the original third-person camera behind the character.
+let firstPerson=false,pitchMin=-.3,pitchMax=.78,fpWeapon=null,fpWeaponOwner=null;
+try{firstPerson=localStorage.getItem('dropzoneFirstPerson')==='1'}catch(e){}
+const fpToggle=document.querySelector('#firstPersonToggle'),fpStateEl=document.querySelector('#firstPersonState'),fpDescription=document.querySelector('#firstPersonDescription');
+function applyFirstPerson(save=true){
+ fpToggle.classList.toggle('is-on',firstPerson);fpToggle.setAttribute('aria-pressed',String(firstPerson));fpStateEl.textContent=firstPerson?'ON':'OFF';
+ fpDescription.textContent=firstPerson?'First person is ON: you see through your character\u2019s eyes.':'First person is OFF: third-person camera behind your character.';
+ pitchMin=firstPerson?-1.2:-.3;pitchMax=firstPerson?1.2:.78;camPitch=THREE.MathUtils.clamp(camPitch,pitchMin,pitchMax);
+ camera.fov=firstPerson?78:68;camera.updateProjectionMatrix();
+ if(!firstPerson){player.group.visible=true;if(fpWeapon)fpWeapon.visible=false}
+ if(save){try{localStorage.setItem('dropzoneFirstPerson',firstPerson?'1':'0')}catch(e){}}
+}
+fpToggle.addEventListener('click',()=>{firstPerson=!firstPerson;applyFirstPerson()});
+scene.add(camera); // lets the rifle view model be a child of the camera
+function fpBuildWeapon(){
+ if(fpWeapon)camera.remove(fpWeapon);
+ const idx=player.group.userData.skinIndex||0;
+ fpWeapon=createRifle(SKINS[idx].accent);fpWeapon.scale.setScalar(.55);
+ fpWeapon.traverse(o=>{o.frustumCulled=false;o.castShadow=false;o.receiveShadow=false});
+ camera.add(fpWeapon);fpWeaponOwner=player.group;
+}
+// Returns true when it positioned the camera itself (first person); false lets the normal third-person code run.
+function firstPersonUpdate(dt){
+ if(fpWeaponOwner!==player.group)fpBuildWeapon();
+ fpWeapon.visible=firstPerson;
+ if(!firstPerson)return false;
+ player.group.visible=false;
+ const rig=player.group.userData.rig,mv=rig.moveBlend;
+ const bob=Math.abs(Math.sin(rig.phase))*.045*mv;
+ camera.position.set(player.pos.x+Math.sin(camYaw)*.14,1.62+bob,player.pos.z-Math.cos(camYaw)*.14);
+ camera.lookAt(cameraTargetScratch.copy(camera.position).add(cameraForward()));
+ // view model: recoil on firing, dip and tilt while reloading, gentle sway while moving
+ const f=player.fireAnim||0,rl=player.reload>0?THREE.MathUtils.clamp(1-player.reload/1.25,0,1):0;
+ fpWeapon.position.set(.22+Math.sin(rig.phase*.5)*.01*mv,-.23-bob*.8-Math.sin(rl*Math.PI)*.2,-.44+f*.075);
+ fpWeapon.rotation.set(f*.08+rl*.35+Math.sin(rig.phase)*.006*mv,-.035,rl*.22);
+ const ud=fpWeapon.userData;
+ ud.bolt.position.z=rig.bolt.position.z;ud.magazine.position.y=rig.magazine.position.y;
+ ud.muzzleFlash.visible=rig.muzzleFlash.visible;ud.muzzleFlash.material.opacity=rig.muzzleFlash.material.opacity;ud.muzzleFlash.scale.copy(rig.muzzleFlash.scale);
+ return true;
+}
+applyFirstPerson(false);
 
 // ---------- Sound effects ----------
 // Everything is synthesized with the Web Audio API (noise bursts + short tones), so no audio files are needed.
