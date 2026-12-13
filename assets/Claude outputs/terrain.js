@@ -90,8 +90,8 @@
   // All of its rooms sit far below the terrain (y = floorY) and are only used by players whose "under" flag is set.
   // 5 identical bunkers, 20 people each. Every bunker has 5 teleport pads and each pad leads to its own station on the island (25 stations).
   const BUNKER = { floorY: -60, hallX: 90, hallZ: 60, hallH: 18, tunnelStartX: -430, trainStopX: 60, count: 5, padRowZ: 46, padXs: [-60, -30, 0, 30, 60], centers: [-320, -160, 0, 160, 320] }; // centers = world z of each hall (x = 0)
-  // where a player stands (local to the hall) when they step off the train
-  function bunkerSpawn(rnd) { const side = rnd() < 0.5 ? -1 : 1; return [-80 + rnd() * 88, side * (8 + rnd() * 30)]; }
+  // where a player stands (local to the hall) when they step off the train (next to the parked train)
+  function bunkerSpawn(rnd) { const side = rnd() < 0.5 ? -1 : 1; return [16 + rnd() * 42, side * (4.5 + rnd() * 4)]; } // beside the train doors
 
   // ---- flat building pads (huts, towns) blended into the hills ----
   const PAD_CELL = 64, padGrid = new Map();

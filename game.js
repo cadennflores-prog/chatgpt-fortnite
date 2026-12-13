@@ -866,7 +866,7 @@ document.addEventListener('mousemove',e=>{
   camPitch=THREE.MathUtils.clamp(camPitch-e.movementY*sensitivity,pitchMin,pitchMax);
  }
 });
-document.addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;const k=e.key.toLowerCase();if(settingsOpen&&k==='escape'){e.preventDefault();closeSettings();return;}keys[k]=true;if(player.dead&&started&&!gameOver){if(k==='a'||k==='arrowleft')specCycle(-1);else if(k==='d'||k==='arrowright')specCycle(1);else if(k==='enter')leaveSpectate()}if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();if(k==='r')reloadWeapon();});
+document.addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;const k=e.key.toLowerCase();if(settingsOpen&&k==='escape'){e.preventDefault();closeSettings();return;}keys[k]=true;if(intro&&intro.t>1&&!e.repeat&&(k===' '||k==='enter')){endIntro();e.preventDefault();return}if(player.dead&&started&&!gameOver){if(k==='a'||k==='arrowleft')specCycle(-1);else if(k==='d'||k==='arrowright')specCycle(1);else if(k==='enter')leaveSpectate()}if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();if(k==='r')reloadWeapon();});
 document.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;fireHeld=false});
 const stickBase=document.querySelector('#stickBase'),stickKnob=document.querySelector('#stickKnob');let stickId=null;
@@ -2033,8 +2033,8 @@ function beginIntro(){
  else{
   setMyBunker(Math.floor(Math.random()*5));const l=DZT.bunkerSpawn(Math.random);sp=[l[0],BUNKER.centers[myB]+l[1]];
   if(!MP.active){ // 100 bots: 20 per bunker, each waits in its hall for a few seconds, then teleports to its own station
-   bots.forEach((b,i)=>{b.bk=i%5;b.stn=Math.floor(Math.random()*5)*5+b.bk;b.holdT=rand(4,32);b.hall=null;b.walkT=0;
-    if(b.bk===myB){const q=DZT.bunkerSpawn(Math.random);b.hall=[q[0],BUNKER.centers[myB]+q[1]];b.startT=rand(.5,9);b.holdT=1e9}});
+   let hallN=0;bots.forEach((b,i)=>{b.bk=i%5;b.stn=Math.floor(Math.random()*5)*5+b.bk;b.holdT=rand(4,32);b.hall=null;b.walkT=0;
+    if(b.bk===myB){const q=DZT.bunkerSpawn(Math.random);b.hall=[q[0],BUNKER.centers[myB]+q[1]];b.startT=rand(.5,9);b.holdT=1e9;const n=hallN++;b.seat=[-7-(n%3)*15+(Math.floor(n/3)%7-3)*1.7,(n%2?1:-1)*(1.1+Math.random()*.6),Math.random()*6.28]}});
   }
  }
  player.pos.set(sp[0],BY,sp[1]);player.group.position.copy(player.pos);player.group.userData.baseY=BY;setUnder(true);
@@ -2056,7 +2056,10 @@ function updateIntro(dt){
  const shake=Math.sin(intro.t*23)*.012*(1-p*.8)*Math.sin(Math.PI*Math.min(1,p*1.2));
  camera.position.set(trainGroup.position.x-22,BY+2.4+shake,BUNKER.centers[myB]+.8);
  camera.lookAt(cameraTargetScratch.copy(camera.position).add(cameraForward()));
- if(keys[' ']||keys.enter||p>=1){keys[' ']=false;keys.enter=false;endIntro()}
+ for(const b of bots){if(!b.seat||!(b.holdT>0))continue; // the bots from this bunker ride the train with you
+  if(b.group.userData.lowLod)setBotLOD(b.group,false);
+  b.group.visible=true;b.group.matrixWorldAutoUpdate=true;b.group.position.set(trainGroup.position.x+b.seat[0],BY+.9,BUNKER.centers[myB]+b.seat[1]);b.group.rotation.y=b.seat[2];b.group.userData.baseY=BY+.9;animateCharacter(b.group,dt,0,0,0,0,0,0)}
+ if(p>=1)endIntro()
 }
 function bunkerLiftCheck(dt){
  const cz=BUNKER.centers[myB];let on=-1;
