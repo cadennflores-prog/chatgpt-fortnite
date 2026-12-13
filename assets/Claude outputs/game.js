@@ -420,7 +420,6 @@ function characterDetailGeometry(kind,skinKey,side){
   }
   A(d.pouch,[0,.9,-.3],p.gear);A(d.buckle,[0,.9,-.27],p.accent);
   A(d.antenna,[.25,1.95,.55],0x202b36);A(d.mic,[.34,2.2,-.12],0x202b36);
-  A(d.goggle,[0,2.5,-.32],0x202b36);A(d.lens,[0,2.5,-.375],p.accent);A(d.chin,[0,2.07,-.24],0x202b36);A(d.mask,[0,2.12,-.3],0x202b36);
  }else if(kind==='arm'){
   A(d.glove,[side*.09,-.93,-.33],0x202b36);A(d.wrist,[side*.085,-.83,-.3],p.accent);A(d.elbow,[side*.08,-.47,-.12],p.accent);
  }else{
