@@ -709,6 +709,7 @@ applyChunkDistance(false);
 const cameraForwardScratch=new THREE.Vector3();
 function cameraForward(){return cameraForwardScratch.set(Math.sin(camYaw)*Math.cos(camPitch),Math.sin(camPitch),-Math.cos(camYaw)*Math.cos(camPitch)).normalize()}
 function addBullet(origin,direction,owner,damage,shooter=null,sid=0,bi=0){if(activeBulletCount>=MAX_ACTIVE_BULLETS)return false;const q=bullets[activeBulletCount++];const fast=owner==='player'||owner==='remote';q.position.copy(origin);q.vel.copy(direction).normalize().multiplyScalar(fast?57:36)/* bot bullets: 36 = BOT_BULLET_SPEED */;q.owner=owner;q.shooter=shooter;q.damage=damage;q.sid=sid;q.bi=bi;q.life=fast?1.45:2.3;bulletBatch.count=activeBulletCount;return true;}
+const playerNoise={x:0,z:0,t:-99};
 const playerAimDirScratch=new THREE.Vector3(),playerAimPointScratch=new THREE.Vector3(),playerMuzzleScratch=new THREE.Vector3(),playerBulletDirScratch=new THREE.Vector3(),playerAimOffsetScratch=new THREE.Vector3();
 function firePlayer(){
  if(player.cooldown>0||player.reload>0)return;
@@ -724,7 +725,7 @@ function firePlayer(){
  ));
  const dir=playerBulletDirScratch.copy(aimPoint).sub(origin).normalize();
  if(!addBullet(origin,dir,'player',27))return;if(MP.active)mpSendShot(origin,dir);
- player.ammo--;player.cooldown=.115;player.fireAnim=1;sfxShotLocal();
+ player.ammo--;player.cooldown=.115;player.fireAnim=1;playerNoise.x=player.pos.x;playerNoise.z=player.pos.z;playerNoise.t=performance.now()/1000;sfxShotLocal();
 }
 const botShotOriginScratch=new THREE.Vector3(),botShotTargetScratch=new THREE.Vector3(),botShotDirectionScratch=new THREE.Vector3();
 function fireBot(bot,target,sigma=.05){
@@ -826,9 +827,10 @@ function botLOS(ax,az,bx,bz){ // same circle test the bullets use, so "no line o
 function botInit(b){
  b.rk=ranked;b.skill=ranked?.93+Math.random()*.07:.45+Math.random()*.55;b.pref=ranked?rand(13,22):rand(14,30);b.reactT=0;b.burstLeft=0;b.shotT=0;b.shotIdx=0;b.strafeT=rand(.3,1.5);
  b.mx=0;b.mz=0;b.lootT=rand(0,2);b.loot=null;b.wp=null;b.wpT=0;b.stuckT=0;b.chkT=rand(.2,.5);b.cpx=b.pos.x;b.cpz=b.pos.z;b.wantMove=0;
- b.los=true;b.losT=rand(0,.3);b.alertT=0;b.attacker=null}
+ b.los=true;b.losT=rand(0,.3);b.alertT=0;b.attacker=null;
+ b.hunter=ranked||Math.random()<.4;b.hunt=null;b.huntScan=rand(1,3)} // hunters track the player: ranked bots always, ~40% of solo bots
 function botPickTarget(b){
- if(b.rk&&player.health>0&&b.alertT<=0){const dx=b.pos.x-player.pos.x,dz=b.pos.z-player.pos.z;if(dx*dx+dz*dz<55*55&&botLOS(b.pos.x,b.pos.z,player.pos.x,player.pos.z))return player} // ranked bots hunt you first when they can see you
+ if((b.rk||b.hunter)&&player.health>0&&!player.dead&&b.alertT<=0){const dx=b.pos.x-player.pos.x,dz=b.pos.z-player.pos.z;if(dx*dx+dz*dz<(b.rk?55:75)**2&&botLOS(b.pos.x,b.pos.z,player.pos.x,player.pos.z))return player} // ranked bots hunt you first when they can see you
  if(b.alertT>0&&b.attacker&&(b.attacker===player?player.health>0:b.attacker.alive)&&b.attacker.pos.distanceTo(b.pos)<100)return b.attacker;
  const range=54*MAP_SCALE,r2=range*range;let c1=null,d1=1e9,c2=null,d2=1e9,c3=null,d3=1e9;
  const consider=(o,d)=>{if(d<d1){c3=c2;d3=d2;c2=c1;d2=d1;c1=o;d1=d}else if(d<d2){c3=c2;d3=d2;c2=o;d2=d}else if(d<d3){c3=o;d3=d}};
@@ -871,6 +873,15 @@ function updateBots(dt){
    if(nt!==b.target){b.reactT=rand(.25,.65)*(1.45-b.skill)*(b.rk?.35:1);b.burstLeft=0;b.losT=0}
    b.target=nt;b.targetHold=rand(.9,1.7);
   }
+  // ----- hunting: gunfire is heard, hunters also pick up your footsteps and close in as the storm shrinks -----
+  if(b.hunt){b.hunt.t-=dt;if(b.hunt.t<=0)b.hunt=null}
+  if(!player.dead&&player.health>0&&!victoryPending){
+   const nowS=performance.now()/1000,ndx=playerNoise.x-b.pos.x,ndz=playerNoise.z-b.pos.z;
+   if(nowS-playerNoise.t<.4&&ndx*ndx+ndz*ndz<(b.hunter?150:95)**2){const e=b.hunter?9:22;b.hunt={x:playerNoise.x+rand(-e,e),z:playerNoise.z+rand(-e,e),t:b.hunter?12:7}}
+   b.huntScan-=dt;
+   if(b.huntScan<=0){b.huntScan=rand(2.5,4.5);
+    if(b.hunter&&!b.target){const dd=Math.sqrt(playerDistanceSq),heard=dd<(keys.shift?170:110)||zr<ZONE_START_RADIUS*.55;if(heard){const e=Math.max(6,dd*.1);b.hunt={x:player.pos.x+rand(-e,e),z:player.pos.z+rand(-e,e),t:10}}}}
+  }
   const target=b.target,hurt=b.health+b.shield<38;
   const dir=b.dirScratch.set(0,0,0),motion=b.motionScratch.set(0,0,0);let distance=999;
   if(target){
@@ -895,6 +906,11 @@ function updateBots(dt){
    }
    b.strafeT-=dt;if(b.strafeT<=0){b.strafe=-b.strafe;b.strafeT=b.rk?rand(.35,1.3):rand(.7,2.2)}
   }else if(b.loot){botSteer(b,b.loot.x,b.loot.z);speed=7.2}
+  else if(b.hunt){
+   const hx=b.hunt.x-b.pos.x,hz=b.hunt.z-b.pos.z,hd=Math.hypot(hx,hz);
+   if(hd<10){b.hunt.x+=rand(-25,25);b.hunt.z+=rand(-25,25);b.hunt.t-=1.5} // got there: sweep the area
+   botSteer(b,b.hunt.x,b.hunt.z);b.mx+=-hz/(hd||1)*b.strafe*.25;b.mz+=hx/(hd||1)*b.strafe*.25;speed=hd>45?9:7;sprint=hd>45;
+  }
   else{
    b.wpT-=dt;if(!b.wp||b.wpT<=0||Math.hypot(b.wp.x-b.pos.x,b.wp.z-b.pos.z)<4)botNewWaypoint(b,zx,zz,zr);
    botSteer(b,b.wp.x,b.wp.z);speed=5.6;

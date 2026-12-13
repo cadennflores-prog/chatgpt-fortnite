@@ -727,7 +727,7 @@ function interceptTime(dx, dz, vx, vz, s) { // time for a bullet of speed s to m
 // Each bot has a skill (0.45-1.0): aim accuracy, reaction time, burst size and fire rate. Bots lead moving targets, shoot in bursts,
 // strafe unpredictably, retreat when hurt, flee the storm and turn on whoever shot them.
 function botThink(m, b, now, dt, zr) {
-  if (b.skill === undefined) Object.assign(b, { skill: 0.45 + Math.random() * 0.55, pref: 14 + Math.random() * 16, burstLeft: 0, shotT: 0, shotIdx: 0, reactT: 0, vx: 0, vz: 0, tgt: null, tgtHold: 0, alertT: 0, attacker: null });
+  if (b.skill === undefined) Object.assign(b, { skill: 0.45 + Math.random() * 0.55, pref: 14 + Math.random() * 16, burstLeft: 0, shotT: 0, shotIdx: 0, reactT: 0, vx: 0, vz: 0, tgt: null, tgtHold: 0, alertT: 0, attacker: null, hunter: Math.random() < 0.45 });
   b.tgtHold -= dt; b.alertT -= dt;
   if (!b.tgt || !b.tgt.alive || b.tgtHold <= 0) {
     let t = null, bd = 60;
@@ -753,7 +753,11 @@ function botThink(m, b, now, dt, zr) {
     }
   } else {
     b.wt -= dt;
-    if (b.wt <= 0 || Math.hypot(b.wx - b.x, b.wz - b.z) < 3) { const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * Math.max(10, zr * 0.72); b.wx = Math.sin(a) * rr; b.wz = Math.cos(a) * rr; b.wt = 8 + Math.random() * 8; }
+    if (b.wt <= 0 || Math.hypot(b.wx - b.x, b.wz - b.z) < 3) { const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * Math.max(10, zr * 0.72); b.wx = Math.sin(a) * rr; b.wz = Math.cos(a) * rr; b.wt = 8 + Math.random() * 8;
+      if (b.hunter) { // hunters head for the closest human instead of wandering
+        let hp = null, hd = 1e9; for (const c of m.players.values()) { if (!c.alive) continue; const d = Math.hypot(c.x - b.x, c.z - b.z); if (d < hd) { hd = d; hp = c; } }
+        if (hp && hd < 260) { b.wx = hp.x + (Math.random() - 0.5) * 40; b.wz = hp.z + (Math.random() - 0.5) * 40; b.wt = 5 + Math.random() * 3; }
+      } }
     dx = b.wx - b.x; dz = b.wz - b.z;
   }
   const l = Math.hypot(dx, dz), moving = l > 0.01, sp = sprint ? BOT_SPRINT : BOT_WALK;
