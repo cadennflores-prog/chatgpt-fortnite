@@ -928,7 +928,8 @@ function rankMpText(r){const t=rankTier(r.rp);return '<br><b>Ranked online: plac
 function rankedMpRefresh(){const rp=SOC.rp|0,t=rankTier(rp);rankedMpBtn.textContent=SOC.user?'RANKED ONLINE · '+t[0]+' · '+rp+' RP':'RANKED ONLINE'}
 function startRanked(){ranked=true;startMatch()}
 rankedBtn.addEventListener('click',startRanked);rankedRefresh();
-function startMatch(){if(gameOver){location.reload();return;}started=true;rankedBtn.style.display='none';gameOver=false;paused=false;overlay.style.display='none';mpBtn.style.display='none';rankedMpBtn.style.display='none';mpName.style.display='none';shopBtn.style.display='none';warBtn.style.display='none';document.body.classList.toggle('mobile-playing',mobileMode);document.querySelector('#mobileControls').style.display=mobileMode?'block':'none';if(mobileMode){showToast('GOOD LUCK — SURVIVE THE DROP');}else{showToast('MOVE YOUR MOUSE TO LOOK — CLICK THE ARENA IF NEEDED');requestMouseLook();}if(!MP.active||MP.serverV>=9)beginIntro();}
+let matchBegun=false; // the train intro only runs for a fresh match, not when you resume from the pause menu
+function startMatch(){if(gameOver){location.reload();return;}started=true;rankedBtn.style.display='none';gameOver=false;paused=false;overlay.style.display='none';mpBtn.style.display='none';rankedMpBtn.style.display='none';mpName.style.display='none';shopBtn.style.display='none';warBtn.style.display='none';document.body.classList.toggle('mobile-playing',mobileMode);document.querySelector('#mobileControls').style.display=mobileMode?'block':'none';if(mobileMode){showToast('GOOD LUCK — SURVIVE THE DROP');}else{showToast('MOVE YOUR MOUSE TO LOOK — CLICK THE ARENA IF NEEDED');requestMouseLook();}if(!matchBegun&&(!MP.active||MP.serverV>=9)){matchBegun=true;beginIntro()}}
 startBtn.addEventListener('click',startMatch);
 document.addEventListener('pointerlockchange',()=>{
  const locked=document.pointerLockElement===canvas;
@@ -1566,7 +1567,7 @@ function mpMakeTag(name){
 }
 function mpRemoveRemote(r){scene.remove(r.group);r.group.traverse(o=>{if(o.isSprite){o.material.map?.dispose();o.material.dispose()}})}
 function mpStart(m){
- lobbyOthersClear();
+ lobbyOthersClear();matchBegun=false;
  MP.me=m.me;MP.active=true;MP.sid=0;MP.sendTimer=0;MP.zr=ZONE_START_RADIUS;MP.aliveCount=m.players.length;MP.total=m.players.length;MP.deathMsg='';player.dead=false;player.place=0;
  for(const b of bots){b.alive=false;scene.remove(b.group)} // no AI bots online
  for(const r of MP.players.values())mpRemoveRemote(r);MP.players.clear();
