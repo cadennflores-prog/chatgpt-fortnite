@@ -261,6 +261,7 @@ LOBBY INVITE UPDATE (redeploy server.js, game.js, index.html AND style.css toget
 - The invited friend sees a banner at the top of the lobby screen: "<name>#TAG invited you to their lobby" with JOIN and dismiss buttons. JOIN takes them into the lobby.
 - Friends already in the lobby keep the JOIN button. Invites disappear automatically if you leave the lobby or the match starts; they also expire after 60 s.
 - Limits: you can only invite friends, one invite per friend every 5 s. server.js now says hello v6; an older server shows the "outdated" notice.
+- game.js still works with an older server.js (friends keep working); the INVITE button only appears once the server says hello v6 or newer.
 
 
 RANKED UPDATE (game.js, index.html and style.css only; server.js is unchanged)

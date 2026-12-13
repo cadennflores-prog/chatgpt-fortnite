@@ -1098,7 +1098,7 @@ const renameInput=document.querySelector('#renameInput'),renameBtn=document.quer
 const USER_RE=/^[A-Za-z0-9_.-]{3,16}$/;
 // last = time of the newest message from the server. The server re-sends the friend list every ~10 s, so silence for
 // 30 s means the connection died without the browser noticing (sleep, Wi-Fi change, proxy timeout): we reconnect.
-const SOC={ws:null,ok:false,user:'',tag:'',store:'',data:null,pick:null,raw:'',last:0,retry:0,timer:0,old:false};
+const SOC={v:0,ws:null,ok:false,user:'',tag:'',store:'',data:null,pick:null,raw:'',last:0,retry:0,timer:0,old:false};
 const SOC_STALE_MS=30000;
 try{SOC.user=localStorage.getItem('dropzoneUser')||''}catch(e){}
 function socToken(){let t='';try{t=localStorage.getItem('dropzoneToken')||''}catch(e){}if(!/^[0-9a-f]{32,64}$/.test(t)){const a=new Uint8Array(24);crypto.getRandomValues(a);t=[...a].map(b=>b.toString(16).padStart(2,'0')).join('');try{localStorage.setItem('dropzoneToken',t)}catch(e){}}return t}
@@ -1122,7 +1122,7 @@ setInterval(()=>{if(SOC.ws&&SOC.ok&&Date.now()-SOC.last>SOC_STALE_MS)socRevive()
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)socRevive()});
 addEventListener('online',socRevive);
 function socHandle(m){switch(m.t){
- case 'hello':if((m.v|0)<6){SOC.old=true;socDrop();socMsg('This game server is outdated: redeploy server.js to use friends.',false);socRender()}break;
+ case 'hello':SOC.v=m.v|0;if((m.v|0)<4){SOC.old=true;socDrop();socMsg('This game server is outdated: redeploy server.js to use friends.',false);socRender()}break;
  case 'auth_ok':{SOC.ok=true;SOC.retry=0;SOC.user=m.name||SOC.user;SOC.tag=m.tag||'';SOC.store=m.store||'';let seen=false;try{seen=localStorage.getItem('dropzoneSeen')==='1';localStorage.setItem('dropzoneSeen','1');localStorage.setItem('dropzoneUser',SOC.user);localStorage.setItem('dropzoneName',SOC.user)}catch(e){}mpName.value=SOC.user;mpName.readOnly=true;lobbyPlateUpdate();
   // a brand-new account for a browser that was signed in before: the server forgot the old one (or this browser lost its login token)
   if(m.fresh&&seen)socMsg('NEW ACCOUNT #'+SOC.tag+': the server no longer had your old account, so your friends were reset. Either the server lost its saved data (see the storage line above) or this browser lost its saved login.',false);else socMsg('',true);
@@ -1160,7 +1160,7 @@ function socRender(){
  if(d&&ok){
   if(d.inc.length)h+='<div class="fpSec">REQUESTS</div>'+d.inc.map(p=>'<div class="fpRow"><span class="fpName">'+who(p)+'</span><span class="fpAct">'+btn('faccept',p.id,'Accept','✓')+btn('fdecline',p.id,'Decline','✕')+'</span></div>').join('');
   h+='<div class="fpSec">FRIENDS · '+d.list.filter(f=>f.s!=='offline').length+' ONLINE</div>';
-  h+=d.list.length?d.list.map(f=>'<div class="fpRow"><span class="fpDot s-'+f.s+'"></span><span class="fpName">'+who(f)+'</span><span class="fpStat">'+sl[f.s]+'</span><span class="fpAct">'+(f.s==='lobby'&&!MP.ws&&!started&&!gameOver?btn('fjoin',f.id,'Join this lobby','JOIN'):'')+(f.s==='online'&&MP.ws&&!started?btn('finvite',f.id,'Invite to your lobby','INVITE'):'')+btn('fremove',f.id,'Remove','✕')+'</span></div>').join(''):'<div class="fpEmpty">No friends yet. Add someone by username above (online or offline). If several players share that name you can choose which one.</div>';
+  h+=d.list.length?d.list.map(f=>'<div class="fpRow"><span class="fpDot s-'+f.s+'"></span><span class="fpName">'+who(f)+'</span><span class="fpStat">'+sl[f.s]+'</span><span class="fpAct">'+(f.s==='lobby'&&!MP.ws&&!started&&!gameOver?btn('fjoin',f.id,'Join this lobby','JOIN'):'')+(f.s==='online'&&MP.ws&&!started&&SOC.v>=6?btn('finvite',f.id,'Invite to your lobby','INVITE'):'')+btn('fremove',f.id,'Remove','✕')+'</span></div>').join(''):'<div class="fpEmpty">No friends yet. Add someone by username above (online or offline). If several players share that name you can choose which one.</div>';
   if(d.out.length)h+='<div class="fpSec">SENT</div>'+d.out.map(p=>'<div class="fpRow"><span class="fpName">'+who(p)+'</span><span class="fpStat">PENDING</span><span class="fpAct">'+btn('fremove',p.id,'Cancel','✕')+'</span></div>').join('');
  }else if(!SOC.user)h+='<div class="fpEmpty">Pick a username so friends can find you. It is also your name in online matches. Other players can use the same name; your #TAG tells you apart.</div>';
  fpList.innerHTML=h;
