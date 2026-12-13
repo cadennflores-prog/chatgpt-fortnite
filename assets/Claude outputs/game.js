@@ -2037,7 +2037,10 @@ function beginIntro(){
   setMyBunker(Math.floor(Math.random()*5));const l=DZT.bunkerSpawn(Math.random);sp=[l[0],BUNKER.centers[myB]+l[1]];
   if(!MP.active){ // 100 bots: 20 per bunker, each waits in its hall for a few seconds, then teleports to its own station
    let hallN=0;bots.forEach((b,i)=>{b.bk=i%5;b.stn=Math.floor(Math.random()*5)*5+b.bk;b.holdT=rand(4,32);b.hall=null;b.walkT=0;
-    if(b.bk===myB){const q=DZT.bunkerSpawn(Math.random);b.hall=[q[0],BUNKER.centers[myB]+q[1]];b.startT=rand(.5,9);b.holdT=1e9;const n=hallN++;b.seat=[-7-(n%3)*15+(Math.floor(n/3)%7-3)*1.7,(n%2?1:-1)*(1.1+Math.random()*.6),Math.random()*6.28]}});
+    if(b.bk===myB){const q=DZT.bunkerSpawn(Math.random);b.hall=[q[0],BUNKER.centers[myB]+q[1]];b.startT=rand(.5,9);b.holdT=1e9;const n=hallN++;
+     if(n<12){const car=n%3,q=Math.floor(n/3),side=q%2?-1:1,k=q<2?-1:1; // seated pairs facing each other across the aisle, chatting
+      b.seat=[-7-car*15+k*2.6,side*1.6,side>0?0:Math.PI,1,Math.random()*6.28]}
+     else{const m=n-12,car=(m%2)*2;b.seat=[-7-car*15+(Math.floor(m/2)-2)*1.5,(m%2?.55:-.55),Math.random()*6.28,0,0]}}});
   }
  }
  player.pos.set(sp[0],BY,sp[1]);player.group.position.copy(player.pos);player.group.userData.baseY=BY;setUnder(true);
@@ -2049,9 +2052,19 @@ function beginIntro(){
 function endIntro(){
  if(!intro)return;const sp=intro.sp;intro=null;introHint.style.display='none';
  trainGroup.position.x=BUNKER.trainStopX;player.pos.set(sp[0],BY,sp[1]);player.group.visible=true;
+ for(const b of bots)if(b.seat&&b.group.userData.rig){b.group.userData.rig.torso.rotation.y=0;if(b.sat){b.sat=false;sitPose(b,false)}} // everybody stands up
  liftT=0;camYaw=Math.PI;camPitch=.1; // the teleport pads are along the +z side of the hall
  fadeEl.style.transition='none';fadeEl.style.opacity='1';requestAnimationFrame(()=>{fadeEl.style.transition='opacity .8s';fadeEl.style.opacity='0'});
  showToast('PICK A TELEPORT PAD — EACH ONE SENDS YOU TO A DIFFERENT STATION');
+}
+function sitPose(b,on){ // real knee bend: thigh forward, boot dropped below the knee (rotated back flat), plus a shin box
+ const rg=b.group.userData.rig;if(!rg)return;
+ if(on){
+  if(!b.shins){b.shins=[];for(let i=0;i<2;i++){const sh=new THREE.Mesh(new THREE.BoxGeometry(.2,.6,.2),rg.legs[i].children[0]?.material||bkMat.dark);sh.position.set(i?.235:-.235,.52,-.56);b.group.add(sh);b.shins.push(sh)}}
+  for(let i=0;i<2;i++){const lg=rg.legs[i],boot=lg.children[2],knee=lg.children[1];if(boot){boot.position.set(0,-.572,.5);boot.rotation.x=-1.5}if(knee)knee.visible=false;b.shins[i].visible=true}
+ }else if(b.shins){
+  for(let i=0;i<2;i++){const lg=rg.legs[i],boot=lg.children[2],knee=lg.children[1];if(boot){boot.position.set(0,-.68,-.12);boot.rotation.x=0}if(knee)knee.visible=true;b.shins[i].visible=false}
+ }
 }
 function updateIntro(dt){
  intro.t+=dt;const p=Math.min(1,intro.t/INTRO_SECONDS),e=p*p*p*(p*(p*6-15)+10);
@@ -2061,7 +2074,11 @@ function updateIntro(dt){
  camera.lookAt(cameraTargetScratch.copy(camera.position).add(cameraForward()));
  for(const b of bots){if(!b.seat||!(b.holdT>0))continue; // the bots from this bunker ride the train with you
   if(b.group.userData.lowLod)setBotLOD(b.group,false);
-  b.group.visible=true;b.group.matrixWorldAutoUpdate=true;b.group.position.set(trainGroup.position.x+b.seat[0],BY+.9,BUNKER.centers[myB]+b.seat[1]);b.group.rotation.y=b.seat[2];b.group.userData.baseY=BY+.9;animateCharacter(b.group,dt,0,0,0,0,0,0)}
+  b.group.visible=true;b.group.matrixWorldAutoUpdate=true;const sit=b.seat[3]===1;if(sit&&!b.sat){b.sat=true;sitPose(b,true)}b.group.position.set(trainGroup.position.x+b.seat[0],BY+(sit?.8:.9),BUNKER.centers[myB]+b.seat[1]);b.group.rotation.y=b.seat[2];b.group.userData.baseY=BY+(sit?.8:.9);animateCharacter(b.group,dt,0,0,0,0,0,0);
+  if(sit){const rg=b.group.userData.rig,ph=b.seat[4],tt=intro.t;rg.legs[0].rotation.x=rg.legs[1].rotation.x=1.5; // sitting: thighs forward, shins hang down
+   const talking=Math.sin(tt*.65+ph)>0; // they take turns talking: the speaker gestures, the other one nods
+   rg.torso.rotation.y=Math.sin(tt*.8+ph)*.3;rg.torso.rotation.x=talking?-.03:.08+Math.sin(tt*2.2+ph)*.04;
+   if(talking){rg.arms[1].rotation.x=-1.05+Math.sin(tt*5.5+ph)*.4;rg.arms[1].rotation.z=-.4+Math.sin(tt*4.1+ph)*.25}}}
  if(p>=1)endIntro()
 }
 function bunkerLiftCheck(dt){
