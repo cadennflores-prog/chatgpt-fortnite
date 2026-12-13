@@ -306,3 +306,13 @@ RANKED POINTS CHANGE (redeploy server.js AND game.js together)
 - Change it in one place each: RANK_POINTS_PER_MATCH in server.js (online) and in game.js (vs bots).
 - With 50 points per match, the 1000 points needed for the WARPASS take 20 ranked matches.
 - Because quitting still gives the points, in a 2-player online ranked match two accounts could farm points by joining and leaving. If that matters, raise MIN_PLAYERS or only award points to players who stayed a while.
+
+
+CENTRAL CITY UPDATE (game.js only; server.js, index.html and style.css are unchanged)
+- New city POI in the middle of the island: 20 buildings (9 to 32 units tall, three colours, lit windows at night) on a street grid with sidewalks,
+  a plaza with a pool at the centre, rooftop units and 16 parked cars. Buildings and cars block movement and bullets like trees and huts do.
+- It is CONNECTED to the existing huts: a dirt road runs from the nearest city street to each of the 6 houses. Trees, rocks, grass and bushes keep off the roads.
+- 12 of the 50 pickups now spawn in the city streets, so it is a loot POI (the pickup count stays 50, so the server needs no change).
+- The minimap shows the city blocks and the roads. The final storm circles close on the city, so the endgame happens there.
+- Online matches use the same seeded world, so every player sees the same city. Everyone must have the new game.js.
+- To change it, see the "CITY POI" block near HUT_SITES in game.js: CITY_PITCH (block spacing), the CITY_LOTS loop (heights/colours), CITY_STREETS and the cars loop.
