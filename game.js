@@ -1092,6 +1092,7 @@ let lobbyChar=null,lobbySkin=-1,lobbyOn=false,lobbyTime=0,lobbyDrag=0,lobbyDragg
 // ---------- First-person view ----------
 // Settings toggle. ON: the camera sits at the character's eyes, the body is hidden and a rifle view model is drawn in front of
 // the camera (it recoils, bobs and reloads with you). OFF: the original third-person camera behind the character.
+const FP_EYE_HEIGHT=1.9; // camera height in first person (was 1.62); raise or lower to taste
 let firstPerson=false,pitchMin=-.3,pitchMax=.78,fpWeapon=null,fpWeaponOwner=null;
 try{firstPerson=localStorage.getItem('dropzoneFirstPerson')==='1'}catch(e){}
 const fpToggle=document.querySelector('#firstPersonToggle'),fpStateEl=document.querySelector('#firstPersonState'),fpDescription=document.querySelector('#firstPersonDescription');
@@ -1120,7 +1121,7 @@ function firstPersonUpdate(dt){
  player.group.visible=false;
  const rig=player.group.userData.rig,mv=rig.moveBlend;
  const bob=Math.abs(Math.sin(rig.phase))*.045*mv;
- camera.position.set(player.pos.x+Math.sin(camYaw)*.14,1.62+bob,player.pos.z-Math.cos(camYaw)*.14);
+ camera.position.set(player.pos.x+Math.sin(camYaw)*.14,FP_EYE_HEIGHT+bob,player.pos.z-Math.cos(camYaw)*.14);
  camera.lookAt(cameraTargetScratch.copy(camera.position).add(cameraForward()));
  // view model: recoil on firing, dip and tilt while reloading, gentle sway while moving
  const f=player.fireAnim||0,rl=player.reload>0?THREE.MathUtils.clamp(1-player.reload/1.25,0,1):0;
