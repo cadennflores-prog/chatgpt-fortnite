@@ -249,3 +249,11 @@ body.lobbyMode #friendsPanel.open{display:block;position:fixed;top:calc(max(12px
 .fpTag{font-style:normal;margin-left:5px;font-size:10px;font-weight:900;letter-spacing:.1em;color:#7fa6bd}
 #fpMe .fpTag{font-size:11px;color:#8defff}
 .fpHint{margin-top:5px;font-size:10px;letter-spacing:.02em;line-height:1.45;color:#8ea9bb}
+
+
+/* ================= VICTORY BANNER ================= */
+#victoryBar{position:fixed;top:0;left:0;right:0;z-index:6;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:calc(14px + env(safe-area-inset-top,0px)) 16px 14px;text-align:center;background:linear-gradient(180deg,#ffd24a,#ff9d1c);color:#2a1700;box-shadow:0 10px 40px #ffb02e99,0 0 0 1px #fff6;transform:translateY(-110%);transition:transform .55s cubic-bezier(.2,1.2,.3,1)}
+#victoryBar.show{transform:translateY(0);animation:victoryGlow 1.2s ease-in-out infinite alternate}
+#victoryBar b{font-size:clamp(30px,6vw,52px);font-weight:1000;letter-spacing:.34em;padding-left:.34em;line-height:1;text-shadow:0 2px 0 #fff7}
+#victoryBar span{font-size:12px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;opacity:.8}
+@keyframes victoryGlow{from{filter:brightness(1)}to{filter:brightness(1.12)}}

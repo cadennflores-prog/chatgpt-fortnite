@@ -613,7 +613,7 @@ function firePlayer(){
 const botShotOriginScratch=new THREE.Vector3(),botShotTargetScratch=new THREE.Vector3(),botShotDirectionScratch=new THREE.Vector3();
 function fireBot(bot,target){bot.fireAnim=1;sfxShotAt(bot.pos.x,bot.pos.z);const origin=botShotOriginScratch.copy(bot.pos).add(botShotHeightScratch.set(0,1.45,0));const targetPos=botShotTargetScratch.copy(target.pos).add(botShotTargetHeightScratch.set(0,target===player?1.2:1.35,0));targetPos.add(botShotSpreadScratch.set(rand(-.7,.7),rand(-.2,.2),rand(-.7,.7)));addBullet(origin,botShotDirectionScratch.copy(targetPos).sub(origin).normalize(),'bot',10,bot);}
 const botShotHeightScratch=new THREE.Vector3(),botShotTargetHeightScratch=new THREE.Vector3(),botShotSpreadScratch=new THREE.Vector3();
-function applyDamage(target,amount){let rest=amount;if(target.shield>0){const used=Math.min(target.shield,rest);target.shield-=used;rest-=used}target.health-=rest;if(target===player){sfxHurt();player.hitReact=.7;damageFlash=.35;document.querySelector('#damageflash').style.opacity='.9';} }
+function applyDamage(target,amount){if(victoryPending&&target===player)return;let rest=amount;if(target.shield>0){const used=Math.min(target.shield,rest);target.shield-=used;rest-=used}target.health-=rest;if(target===player){sfxHurt();player.hitReact=.7;damageFlash=.35;document.querySelector('#damageflash').style.opacity='.9';} }
 function collideWorld(pos,radius){for(const o of nearbyObstacles(pos.x,pos.z)){const dx=pos.x-o.x,dz=pos.z-o.z,d2=dx*dx+dz*dz,min=radius+o.r;if(d2<min*min&&d2>.001){const d=Math.sqrt(d2);pos.x=o.x+dx/d*min;pos.z=o.z+dz/d*min}}const edge=PLAYABLE_EDGE,d=Math.hypot(pos.x,pos.z);if(d>edge){pos.x=pos.x/d*edge;pos.z=pos.z/d*edge}}
 function damageBot(bot,amount,byPlayer=false){let rest=amount;if(bot.shield>0){const u=Math.min(bot.shield,rest);bot.shield-=u;rest-=u}bot.health-=rest;bot.hitFlash=.12;bot.hitReact=.6;if(bot.health<=0&&bot.alive){bot.alive=false;scene.remove(bot.group);if(byPlayer){player.kills++;showToast('ELIMINATION!');sfxKill()}if(Math.random()<.7)makePickup(Math.random()<.55?'shield':'ammo',bot.pos.x,bot.pos.z);}}
 function animateCharacter(group,dt,moveAmount,runFactor=0,fireKick=0,reloadBlend=0,strafe=0,hitReact=0){
@@ -914,7 +914,7 @@ function mpHandle(m){
    else showToast(m.kn?m.kn+' ELIMINATED '+m.vn:m.vn+' WAS ELIMINATED');
    break}
   case 'end':{
-   if(!gameOver){if(m.w===MP.me)endMatch(true,'Victory Royale! You were the last one standing.');else endMatch(false,m.wn?mpEsc(m.wn)+' won the match.':'The match has ended.')}
+   if(!gameOver){if(m.w===MP.me)startVictory('Victory Royale! You were the last one standing.');else endMatch(false,m.wn?mpEsc(m.wn)+' won the match.':'The match has ended.')}
    const ws=MP.ws;MP.ws=null;if(ws)try{ws.close()}catch(e){}
    break}
  }
@@ -1192,6 +1192,31 @@ sfxSlider.addEventListener('input',()=>{sfxVolume=Number(sfxSlider.value)/100;ap
 sfxSlider.addEventListener('change',()=>{sfxInit();if(sfxReady())sfxShot(.7,0,0)}); // preview when you let go of the slider
 applySfxVolume(false);
 
+// ---------- Victory banner ----------
+// When you win, a "VICTORY" bar drops in at the top and the match keeps running for 10 seconds
+// (you stay in the game and are untouchable), then you return to the lobby / results screen.
+const VICTORY_SECONDS=10;
+let victoryPending=false,victoryTimer=0;
+function sfxVictory(){
+ if(!sfxReady())return;const t=sfxCtx.currentTime,o=sfxOut(.6);
+ [523,659,784,1047].forEach((f,i)=>{sfxTone(o,t+i*.14,'triangle',f,f,i===3?.7:.22,.5);sfxTone(o,t+i*.14,'sine',f/2,f/2,i===3?.7:.22,.25)});
+}
+function startVictory(msg){
+ if(victoryPending||gameOver)return;
+ victoryPending=true;
+ const bar=document.querySelector('#victoryBar'),count=document.querySelector('#victoryCount');
+ let left=VICTORY_SECONDS;
+ const label=()=>{count.textContent='Returning to the lobby in '+left+'s'};
+ label();bar.classList.add('show');sfxVictory();
+ clearInterval(victoryTimer);
+ victoryTimer=setInterval(()=>{
+  left--;
+  if(left>0){label();return}
+  clearInterval(victoryTimer);bar.classList.remove('show');victoryPending=false;
+  if(!gameOver)endMatch(true,msg);
+ },1000);
+}
+
 // ---------- Lobby music ----------
 // Plays only on the lobby / title / game-over screen and stops (with a short fade) when a match starts.
 // Browsers block audio until the person interacts, so if autoplay is refused it starts on the first tap / key press.
@@ -1303,7 +1328,7 @@ function animate(){
   uiAccumulator+=dt;if(uiAccumulator>=.18){updateHUD();drawMinimap();uiAccumulator=0;}
   if(toastLeft>0){toastLeft-=dt;if(toastLeft<=0)toastEl.textContent=''}
   if(damageFlash>0){damageFlash-=dt;if(damageFlash<=0)document.querySelector('#damageflash').style.opacity='0'}
-  if(!MP.active){if(player.health<=0)endMatch(false);else if(bots.every(b=>!b.alive))endMatch(true);}
+  if(!MP.active&&!victoryPending){if(player.health<=0)endMatch(false);else if(bots.every(b=>!b.alive))startVictory();}
  }
  if(started){lobbyLeave();renderer.render(scene,camera)}else lobbyRender(dt);
  fpsFrameCount++;
