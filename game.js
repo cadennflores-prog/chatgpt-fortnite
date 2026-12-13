@@ -74,7 +74,7 @@ function chunkRoot(x,z,isDetail=false){
 }
 // Static scenery is consolidated into one InstancedMesh per geometry/material/chunk.
 // This is safer than flattening unlike materials or shadow classes into merged meshes.
-function addChunkedInstances(geometry,material,matrices,isDetail=false){
+function addChunkedInstances(geometry,material,matrices,isDetail=false,noCast=false){
  const buckets=new Map();
  for(const matrix of matrices){const e=matrix.elements,cx=chunkCoord(e[12]),cz=chunkCoord(e[14]),key=cx+','+cz;let bucket=buckets.get(key);if(!bucket){bucket={x:e[12],z:e[14],matrices:[]};buckets.set(key,bucket)}bucket.matrices.push(matrix)}
  for(const bucket of buckets.values()){
@@ -83,7 +83,7 @@ function addChunkedInstances(geometry,material,matrices,isDetail=false){
   mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.frustumCulled=true;
   // Large scenery/building batches cast and receive daylight shadows. Small detail
   // batches (grass, bushes, crates, trim) stay shadow-free to protect mobile FPS.
-  mesh.castShadow=!isDetail;mesh.receiveShadow=!isDetail;mesh.userData.dayShadowEligible=!isDetail;
+  mesh.castShadow=!isDetail&&!noCast;mesh.receiveShadow=!isDetail;mesh.userData.dayShadowEligible=!isDetail;
   chunkRoot(bucket.x,bucket.z,isDetail).add(mesh);
  }
 }
@@ -221,7 +221,7 @@ function buildCity(){
  // window texture: wall colour with a window in the middle of each tile; emissive copy glows at night
  const mk=(wall,win)=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.fillStyle=wall;x.fillRect(0,0,64,64);x.fillStyle=win;x.fillRect(14,20,36,34);if(win!=='#000'){x.fillStyle='#000';x.fillRect(31,20,2,34)}const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;return t};
  const winTex=mk('#e4e7ea','#3f586b'),glowTex=mk('#000','#ffcf80');
- const wallMats=[0xc9ced4,0xdcc9a3,0xa9bccd].map(col=>{const m=new THREE.MeshStandardMaterial({color:col,map:winTex,emissiveMap:glowTex,emissive:0xffffff,emissiveIntensity:0,roughness:.85});cityMats.push(m);return m});
+ const wallMats=[0xc9ced4,0xdcc9a3,0xa9bccd].map(col=>{const m=new THREE.MeshLambertMaterial({color:col,map:winTex,emissiveMap:glowTex,emissive:0xffffff,emissiveIntensity:0});cityMats.push(m);return m});
  const geos=new Map(),lists=new Map();
  const geo=h=>{let g=geos.get(h);if(g)return g;g=new THREE.BoxGeometry(10,h,10);const uv=g.attributes.uv;
   for(let i=0;i<uv.count;i++){const f=Math.floor(i/4);if(f===2||f===3)uv.setXY(i,.04,.04);else uv.setXY(i,uv.getX(i)*2,uv.getY(i)*h/5)} // sides tile the windows, roof/floor use a plain pixel
@@ -232,22 +232,22 @@ function buildCity(){
  const roofM=[],padM=[];
  for(const L of CITY_LOTS){dummy.position.set(L.x+2.2,L.h+.6,L.z-2);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();roofM.push(dummy.matrix.clone());
   dummy.position.set(L.x,.04,L.z);dummy.scale.set(1,1,1);dummy.updateMatrix();padM.push(dummy.matrix.clone())}
- addChunkedInstances(new THREE.BoxGeometry(2.4,1.2,2.4),mat(0x59616a),roofM,true);
- const polyMat=(c,f)=>{const m=new THREE.MeshStandardMaterial({color:c,roughness:.95,polygonOffset:true,polygonOffsetFactor:f,polygonOffsetUnits:f});return m};
- addChunkedInstances(new THREE.BoxGeometry(12,.16,12),polyMat(0x9aa1a8,-3),padM,false);
+ addChunkedInstances(new THREE.BoxGeometry(2.4,1.2,2.4),new THREE.MeshLambertMaterial({color:0x59616a}),roofM,true);
+ const polyMat=(c,f)=>{const m=new THREE.MeshLambertMaterial({color:c,polygonOffset:true,polygonOffsetFactor:f,polygonOffsetUnits:f});return m};
+ addChunkedInstances(new THREE.BoxGeometry(12,.16,12),polyMat(0x9aa1a8,-3),padM,false,true);
  const plaza=new THREE.Mesh(new THREE.CylinderGeometry(9,9,.2,32),polyMat(0xb9b2a1,-4));plaza.position.set(0,.05,0);plaza.receiveShadow=true;chunkRoot(0,0,false).add(plaza);
  const pool=new THREE.Mesh(new THREE.CylinderGeometry(3.2,3.2,.26,24),new THREE.MeshStandardMaterial({color:0x5aa9c9,roughness:.2,metalness:.3,polygonOffset:true,polygonOffsetFactor:-5,polygonOffsetUnits:-5}));pool.position.set(0,.05,0);chunkRoot(0,0,false).add(pool);
  // roads: split into short pieces so the chunk system can cull them
  const strip=new THREE.BoxGeometry(1,.1,1),street=[],dirt=[];
  for(const r of roads){const dx=r.bx-r.ax,dz=r.bz-r.az,len=Math.hypot(dx,dz),n=Math.max(1,Math.ceil(len/14)),yaw=Math.atan2(dx,dz);
   for(let i=0;i<n;i++){const t=(i+.5)/n;dummy.position.set(r.ax+dx*t,.02,r.az+dz*t);dummy.rotation.set(0,yaw,0);dummy.scale.set(r.w,1,len/n+.4);dummy.updateMatrix();(r.kind==='s'?street:dirt).push(dummy.matrix.clone())}}
- addChunkedInstances(strip,polyMat(0x2f353b,-1),street,false);addChunkedInstances(strip,polyMat(0x8a7a5c,-1),dirt,false);
+ addChunkedInstances(strip,polyMat(0x2f353b,-1),street,false,true);addChunkedInstances(strip,polyMat(0x8a7a5c,-1),dirt,false,true);
  // parked cars
  const bodies=[[],[],[]],cabins=[];
  for(const c of CITY_CARS){dummy.position.set(c.x,.65,c.z);dummy.rotation.set(0,c.rot,0);dummy.scale.set(1,1,1);dummy.updateMatrix();bodies[c.c].push(dummy.matrix.clone());
   const cz=c.rot===0?-.2:0,cx=c.rot===0?0:-.2;dummy.position.set(c.x+cx,1.35,c.z+cz);dummy.updateMatrix();cabins.push(dummy.matrix.clone())}
- const bodyGeo=new THREE.BoxGeometry(2,.9,4.2);[0xb3343c,0x2f5fa8,0xe8ecef].forEach((col,i)=>addChunkedInstances(bodyGeo,mat(col,.5,.3),bodies[i],false));
- addChunkedInstances(new THREE.BoxGeometry(1.7,.7,2.2),mat(0x1c2a36,.3,.4),cabins,true);
+ const bodyGeo=new THREE.BoxGeometry(2,.9,4.2);[0xb3343c,0x2f5fa8,0xe8ecef].forEach((col,i)=>addChunkedInstances(bodyGeo,new THREE.MeshLambertMaterial({color:col}),bodies[i],false));
+ addChunkedInstances(new THREE.BoxGeometry(1.7,.7,2.2),new THREE.MeshLambertMaterial({color:0x1c2a36}),cabins,true);
 }
 buildCity();
 addSceneryInstances();
@@ -277,7 +277,7 @@ addEnhancedGroundDetails();
 
 // Bucket obstacle positions so movement and bullet checks only inspect nearby items.
 const OBSTACLE_CELL=16, obstacleBuckets=new Map();
-function obstacleKey(cx,cz){return cx+','+cz}
+function obstacleKey(cx,cz){return cx*1024+cz}
 for(const o of obstacles){const cx=Math.floor((o.x+OBSTACLE_BUCKET_OFFSET)/OBSTACLE_CELL),cz=Math.floor((o.z+OBSTACLE_BUCKET_OFFSET)/OBSTACLE_CELL),key=obstacleKey(cx,cz);if(!obstacleBuckets.has(key))obstacleBuckets.set(key,[]);obstacleBuckets.get(key).push(o)}
 const nearbyObstacleScratch=[];
 function nearbyObstacles(x,z){const cx=Math.floor((x+OBSTACLE_BUCKET_OFFSET)/OBSTACLE_CELL),cz=Math.floor((z+OBSTACLE_BUCKET_OFFSET)/OBSTACLE_CELL),found=nearbyObstacleScratch;found.length=0;for(let ix=-1;ix<=1;ix++)for(let iz=-1;iz<=1;iz++){const bucket=obstacleBuckets.get(obstacleKey(cx+ix,cz+iz));if(bucket)for(let i=0;i<bucket.length;i++)found.push(bucket[i])}return found}
@@ -600,7 +600,7 @@ function applyChunkDistance(save=true){
  if(save){try{localStorage.setItem('dropzoneChunkDistance',String(chunkDistance))}catch(e){}}
 }
 chunkSlider.addEventListener('input',()=>applyChunkDistance(true));
-function applyPerformanceMode(){MAX_RENDER_PIXELS=performanceMode?(coarsePointer?1650000:2650000):(coarsePointer?2100000:3500000);adaptiveQualityScale=1;lowFpsSamples=0;highFpsSamples=0;applyRenderResolution(true);const shadowExtent=(coarsePointer||performanceMode)?56:88;const sc=sun.shadow.camera;sc.left=-shadowExtent;sc.right=shadowExtent;sc.top=shadowExtent;sc.bottom=-shadowExtent;sc.updateProjectionMatrix();sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;const shadowSize=(coarsePointer||performanceMode)?512:1024;if(sun.shadow.mapSize.x!==shadowSize){sun.shadow.mapSize.set(shadowSize,shadowSize);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}sun.shadow.needsUpdate=true;}performanceToggle.classList.toggle('is-on',performanceMode);performanceToggle.setAttribute('aria-pressed',String(performanceMode));performanceState.textContent=performanceMode?'ON':'OFF';performanceDescription.textContent=performanceMode?'Performance Boost is ON: lower render pixel budget and earlier distant-bot detail reduction for smoother play.':'Performance Boost is OFF: higher render resolution and more nearby bot detail.';try{localStorage.setItem('dropzonePerformanceMode',String(performanceMode))}catch(e){}}
+function applyPerformanceMode(){MAX_RENDER_PIXELS=performanceMode?(coarsePointer?1650000:2650000):(coarsePointer?2100000:3500000);adaptiveQualityScale=1;lowFpsSamples=0;highFpsSamples=0;applyRenderResolution(true);const shadowExtent=(coarsePointer||performanceMode)?56:88;const sc=sun.shadow.camera;sc.left=-shadowExtent;sc.right=shadowExtent;sc.top=shadowExtent;sc.bottom=-shadowExtent;sc.updateProjectionMatrix();sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;const wantShadowType=performanceMode?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;if(renderer.shadowMap.type!==wantShadowType){renderer.shadowMap.type=wantShadowType;scene.traverse(o=>{const m=o.material;if(m){if(Array.isArray(m))m.forEach(x=>x.needsUpdate=true);else m.needsUpdate=true}})}const shadowSize=(coarsePointer||performanceMode)?512:1024;if(sun.shadow.mapSize.x!==shadowSize){sun.shadow.mapSize.set(shadowSize,shadowSize);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}sun.shadow.needsUpdate=true;}performanceToggle.classList.toggle('is-on',performanceMode);performanceToggle.setAttribute('aria-pressed',String(performanceMode));performanceState.textContent=performanceMode?'ON':'OFF';performanceDescription.textContent=performanceMode?'Performance Boost is ON: lower render pixel budget and earlier distant-bot detail reduction for smoother play.':'Performance Boost is OFF: higher render resolution and more nearby bot detail.';try{localStorage.setItem('dropzonePerformanceMode',String(performanceMode))}catch(e){}}
 performanceToggle.addEventListener('click',()=>{performanceMode=!performanceMode;applyPerformanceMode()});
 mobileFullscreenButton.addEventListener('click',toggleMobileFullscreen);
 document.addEventListener('fullscreenchange',updateMobileFullscreenControl);
@@ -819,17 +819,22 @@ function botNewWaypoint(b,zx,zz,zr){
  for(let i=0;i<5;i++){const a=Math.random()*6.2832,r=Math.sqrt(Math.random())*R;x=zx+Math.sin(a)*r;z=zz+Math.cos(a)*r;if(pointClear(x,z,2))break}
  b.wp={x,z};b.wpT=rand(8,16)}
 function botSteer(b,tx,tz){const ax=tx-b.pos.x,az=tz-b.pos.z,l=Math.hypot(ax,az)||1;b.mx+=ax/l;b.mz+=az/l}
+const MAX_FULL_BOTS=8,lodSortScratch=new Float32Array(128);
 function updateBots(dt){
  botTrackVel(player,dt);for(const o of bots)if(o.alive)botTrackVel(o,dt);
  const zx=zone.x||0,zz=zone.z||0,zr=zone.radius;
+ // Crowd cap: only the MAX_FULL_BOTS nearest bots may use the full 30-mesh model.
+ lodSortScratch.fill(Infinity);let lodN=0;for(const o of bots)if(o.alive&&lodN<lodSortScratch.length)lodSortScratch[lodN++]=o.pos.distanceToSquared(player.pos);
+ lodSortScratch.sort();const fullCut=lodSortScratch[MAX_FULL_BOTS-1];
  for(const b of bots){
   if(!b.alive)continue;
   if(b.skill===undefined)botInit(b);
   const playerDistanceSq=b.pos.distanceToSquared(player.pos);
   // Hysteresis prevents detail switching from flickering at the cutoff.
   const lodFar=performanceMode?42:58,lodNear=performanceMode?34:48;
-  if(!b.group.userData.lowLod&&playerDistanceSq>lodFar*lodFar)setBotLOD(b.group,true);
-  else if(b.group.userData.lowLod&&playerDistanceSq<lodNear*lodNear)setBotLOD(b.group,false);
+  const isLow=b.group.userData.lowLod,overCap=playerDistanceSq>(isLow?fullCut:fullCut*1.35); // slack stops two bots at similar range from swapping every frame
+  if(!isLow&&(playerDistanceSq>lodFar*lodFar||overCap))setBotLOD(b.group,true);
+  else if(isLow&&playerDistanceSq<lodNear*lodNear&&!overCap)setBotLOD(b.group,false);
   // Target: the closest opponent it can see (player or another bot), or whoever just shot it.
   b.targetHold-=dt;b.alertT-=dt;
   if(!b.target||b.targetHold<=0||(b.target===player?player.health<=0:!b.target.alive)){
