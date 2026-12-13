@@ -754,7 +754,8 @@ try{
 function shopSave(){try{localStorage.setItem('dropzoneCoins',String(shop.coins));localStorage.setItem('dropzoneOwned',JSON.stringify([...shop.owned]));localStorage.setItem('dropzoneSkin',String(shop.equipped))}catch(e){}}
 shopSave();
 const shopBtn=document.querySelector('#shopBtn'),shopBadge=document.querySelector('#shopBadge'),shopPanel=document.querySelector('#shopPanel'),shopCoins=document.querySelector('#shopCoins'),skinGrid=document.querySelector('#skinGrid'),shopMsg=document.querySelector('#shopMsg');
-function shopAward(won){const earned=20+player.kills*10+(won?100:0);shop.coins+=earned;shopSave();shopBadge.textContent=shop.coins;return earned}
+const MAX_COINS_PER_MATCH=100;
+function shopAward(won){const earned=Math.min(MAX_COINS_PER_MATCH,20+player.kills*10+(won?100:0));shop.coins+=earned;shopSave();shopBadge.textContent=shop.coins;return earned}
 const hexCss=n=>'#'+n.toString(16).padStart(6,'0');
 function drawSkinPreview(cv,p){
  const x=cv.getContext('2d'),W=cv.width,H=cv.height;
