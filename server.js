@@ -30,6 +30,12 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => 
 
 // ---------- game constants (must match game.js) ----------
 const PLAYABLE_EDGE = 159;          // 106 * MAP_SCALE
+// Must match the six downtown building footprints in game.js. Online bots use
+// these circles too, so they cannot walk straight through the new city buildings.
+const CITY_OBSTACLES = [
+  { x: -22, z: 34, r: 8.84 }, { x: 22, z: 34, r: 8.84 },
+  { x: -22, z: 78, r: 8.84 }, { x: 22, z: 78, r: 8.84 }
+];
 const ZONE_START = 141;             // 94 * MAP_SCALE
 const ZONE_END = 25.5;              // 17 * MAP_SCALE
 const ZONE_DELAY = 12;              // seconds before the storm starts closing
@@ -754,6 +760,11 @@ function botThink(m, b, now, dt, zr) {
   const l = Math.hypot(dx, dz), moving = l > 0.01, sp = sprint ? BOT_SPRINT : BOT_WALK;
   if (moving) {
     b.x += dx / l * sp * dt; b.z += dz / l * sp * dt;
+    // Match the client-side city collision so online bots route around buildings.
+    for (const o of CITY_OBSTACLES) {
+      const ox = b.x - o.x, oz = b.z - o.z, min = o.r + 0.7, d2 = ox * ox + oz * oz;
+      if (d2 < min * min) { const d = Math.sqrt(d2) || 0.001; b.x = o.x + ox / d * min; b.z = o.z + oz / d * min; }
+    }
     const d = Math.hypot(b.x, b.z); if (d > PLAYABLE_EDGE) { b.x *= PLAYABLE_EDGE / d; b.z *= PLAYABLE_EDGE / d; }
     b.vx = dx / l * sp; b.vz = dz / l * sp;
   } else { b.vx = 0; b.vz = 0; }

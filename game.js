@@ -144,10 +144,63 @@ function addSceneryInstances(){
  addInstances(new THREE.ConeGeometry(1.25,2.7,6),leaf2Mat,treeInstances.upper);
  const rockGeo=new THREE.DodecahedronGeometry(1.5,0);addInstances(rockGeo,rockMat,rockInstances[0]);addInstances(rockGeo,rockLight,rockInstances[1]);
 }
-function pointClear(x,z,margin=7){return Math.hypot(x,z)>margin&&!obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+3)}
+const CITY_CENTER_X=0,CITY_CENTER_Z=56,CITY_CLEAR_RADIUS=48;
+function pointClear(x,z,margin=7,avoidCity=false){return Math.hypot(x,z)>margin&&(!avoidCity||Math.hypot(x-CITY_CENTER_X,z-CITY_CENTER_Z)>CITY_CLEAR_RADIUS)&&!obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+3)}
 const HUT_SITES=[[-38,-35],[43,31],[-57,48],[61,-49],[-8,-78],[72,67]].map(([x,z])=>[x*MAP_SCALE,z*MAP_SCALE]);
 for(const [hx,hz] of HUT_SITES)obstacles.push({x:hx,z:hz,r:5.2}); // reserve hut footprints before trees/rocks are placed
-for(let i=0;i<138;i++){let x,z;do{x=rand(-SCENERY_LIMIT,SCENERY_LIMIT);z=rand(-SCENERY_LIMIT,SCENERY_LIMIT)}while(!pointClear(x,z,19)||Math.hypot(x,z)>PLAYABLE_EDGE-8);if(Math.random()<.72)addTree(x,z,rand(.72,1.3));else addRock(x,z,rand(.7,1.35));}
+
+// DOWNTOWN: a deterministic, low-poly city district built from chunked instances.
+// Every client uses the same world seed and coordinates, so Solo, Ranked and both
+// online modes see the same streets, buildings and collision footprints.
+function addCityDistrict(){
+ const wallMats=[mat(0x8797a5,.82),mat(0xb0a18d,.86),mat(0x647b8e,.78),mat(0x9aabb3,.82)];
+ const roofMat=mat(0x354653,.88),trimMat=mat(0x344957,.72),glassMat=new THREE.MeshStandardMaterial({color:0x72c9dc,emissive:0x174454,emissiveIntensity:.42,roughness:.24,metalness:.28});
+ const roadMat=mat(0x303b43,1),sidewalkMat=mat(0x9a9b91,1),lineMat=new THREE.MeshBasicMaterial({color:0xe8e2c7}),lampMat=mat(0x283c49,.6,.35),lampGlow=new THREE.MeshBasicMaterial({color:0xffe7a4});
+ const unitBox=new THREE.BoxGeometry(1,1,1),parts={walls:wallMats.map(()=>[]),roofs:[],trim:[],glass:[],doors:[],roads:[],walks:[],lines:[],lamps:[],glows:[]};
+ const put=(list,x,y,z,sx,sy,sz,ry=0)=>{dummy.position.set(x,y,z);dummy.rotation.set(0,ry,0);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();list.push(dummy.matrix.clone())};
+ // Two rows of buildings frame a broad cross-shaped avenue and central plaza.
+ const buildings=[
+  [-22,CITY_CENTER_Z-22,12,13,17,0],[22,CITY_CENTER_Z-22,12,13,23,1],
+  [-22,CITY_CENTER_Z+22,12,13,20,2],[22,CITY_CENTER_Z+22,12,13,15,3]
+ ];
+ for(const [ox,oz,w,d,h,color] of buildings){
+  const x=CITY_CENTER_X+ox,z=CITY_CENTER_Z+(oz-CITY_CENTER_Z);
+  put(parts.walls[color],x,h/2,z,w,h,d);
+  put(parts.roofs,x,h+.35,z,w+.7,.7,d+.7);
+  put(parts.trim,x,h+.85,z,w+.25,.35,d+.25);
+  // Front and rear windows, plus side windows. All are instanced, not separate draw calls.
+  const floors=Math.max(2,Math.floor((h-2.5)/4));
+  for(let f=0;f<floors;f++){
+   const y=3.1+f*4;
+   for(const side of [-1,1])for(const wx of [-w*.27,w*.27])put(parts.glass,x+wx,y,z+side*(d/2+.095),2.0,1.75,.12);
+   for(const side of [-1,1])for(const wz of [-d*.25,d*.25])put(parts.glass,x+side*(w/2+.095),y,z+wz,.12,1.75,2.0);
+  }
+  put(parts.doors,x,1.35,z-d/2-.11,1.7,2.7,.18);
+  // Solid circular footprints keep players and bullets out of the building volume.
+  obstacles.push({x,z,r:Math.max(w,d)*.68});
+ }
+ // Asphalt avenues, sidewalks, dashed centre lines and a small pedestrian crossing.
+ put(parts.roads,CITY_CENTER_X,.045,CITY_CENTER_Z,100,.08,12);
+ put(parts.roads,CITY_CENTER_X,.047,CITY_CENTER_Z,12,.08,100);
+ for(const side of [-1,1]){
+  put(parts.walks,CITY_CENTER_X,.07,CITY_CENTER_Z+side*7.2,100,.14,2.1);
+  put(parts.walks,CITY_CENTER_X+side*7.2,.072,CITY_CENTER_Z,2.1,.14,100);
+ }
+ for(let x=-43;x<=43;x+=9)put(parts.lines,CITY_CENTER_X+x,.105,CITY_CENTER_Z,4,.025,.18);
+ for(let z=-43;z<=43;z+=9)put(parts.lines,CITY_CENTER_X,.108,CITY_CENTER_Z+z,.18,.025,4);
+ for(let i=-2;i<=2;i++)put(parts.lines,CITY_CENTER_X+i*2.2,.11,CITY_CENTER_Z-8.8,.85,.035,3.2);
+ // Streetlights around the avenues (batched with their glowing lamp heads).
+ for(const [x,z,ry] of [[-9,CITY_CENTER_Z-31,0],[9,CITY_CENTER_Z-31,0],[-9,CITY_CENTER_Z+31,0],[9,CITY_CENTER_Z+31,0],[-43,CITY_CENTER_Z-9,0],[-43,CITY_CENTER_Z+9,0],[43,CITY_CENTER_Z-9,0],[43,CITY_CENTER_Z+9,0]]){
+  put(parts.lamps,CITY_CENTER_X+x,2.8,z,.22,5.6,.22,ry);put(parts.lamps,CITY_CENTER_X+x+1.15,5.45,z,.22,.22,2.3,ry);put(parts.glows,CITY_CENTER_X+x+2.05,5.35,z,.9,.22,.9);
+ }
+ for(let i=0;i<parts.walls.length;i++)addChunkedInstances(unitBox,wallMats[i],parts.walls[i],false);
+ addChunkedInstances(unitBox,roofMat,parts.roofs,false);addChunkedInstances(unitBox,trimMat,parts.trim,true);
+ addChunkedInstances(unitBox,glassMat,parts.glass,true);addChunkedInstances(unitBox,trimMat,parts.doors,true);
+ addChunkedInstances(unitBox,roadMat,parts.roads,true);addChunkedInstances(unitBox,sidewalkMat,parts.walks,true);
+ addChunkedInstances(unitBox,lineMat,parts.lines,true);addChunkedInstances(unitBox,lampMat,parts.lamps,true);addChunkedInstances(unitBox,lampGlow,parts.glows,true);
+}
+addCityDistrict();
+for(let i=0;i<138;i++){let x,z;do{x=rand(-SCENERY_LIMIT,SCENERY_LIMIT);z=rand(-SCENERY_LIMIT,SCENERY_LIMIT)}while(!pointClear(x,z,19,true)||Math.hypot(x,z)>PLAYABLE_EDGE-8);if(Math.random()<.72)addTree(x,z,rand(.72,1.3));else addRock(x,z,rand(.7,1.35));}
 // Repeated static hut parts are instanced across nearby map chunks. This keeps
 // the same geometry/material detail while avoiding dozens of separate Mesh draws.
 const hutParts={
@@ -188,14 +241,14 @@ function addEnhancedGroundDetails(){
  const bladeGeoA=new THREE.ConeGeometry(.075,.42,3),bladeGeoB=new THREE.ConeGeometry(.06,.31,3);
  const grassMatA=new THREE.MeshStandardMaterial({color:0x6da84c,roughness:1}),grassMatB=new THREE.MeshStandardMaterial({color:0x9bbd5a,roughness:1});const obj=new THREE.Object3D();
  const grassMatricesA=[],grassMatricesB=[];
- for(let i=0;i<900;i++){let x=0,z=0,tries=0;do{x=rand(-DETAIL_LIMIT,DETAIL_LIMIT);z=rand(-DETAIL_LIMIT,DETAIL_LIMIT);tries++}while(tries<24&&(!pointClear(x,z,6)||Math.hypot(x,z)<8||Math.hypot(x,z)>PLAYABLE_EDGE-4));
+ for(let i=0;i<900;i++){let x=0,z=0,tries=0;do{x=rand(-DETAIL_LIMIT,DETAIL_LIMIT);z=rand(-DETAIL_LIMIT,DETAIL_LIMIT);tries++}while(tries<24&&(!pointClear(x,z,6,true)||Math.hypot(x,z)<8||Math.hypot(x,z)>PLAYABLE_EDGE-4));
   obj.position.set(x,.2,z);obj.rotation.set(rand(-.16,.16),rand(0,Math.PI*2),rand(-.16,.16));obj.scale.setScalar(rand(.65,1.35));obj.updateMatrix();grassMatricesA.push(obj.matrix.clone());
   obj.position.set(x+.13,.15,z+.08);obj.rotation.y+=.8;obj.scale.setScalar(rand(.65,1.2));obj.updateMatrix();grassMatricesB.push(obj.matrix.clone());
  }
  addChunkedInstances(bladeGeoA,grassMatA,grassMatricesA,true);addChunkedInstances(bladeGeoB,grassMatB,grassMatricesB,true);
  // Small shrubs add shape variation without creating hundreds of draw calls.
  const bushGeo=new THREE.DodecahedronGeometry(.68,0),bushMat=new THREE.MeshStandardMaterial({color:0x286d3c,roughness:1}),bushMatrices=[];
- for(let i=0;i<96;i++){let x,z,tries=0;do{x=rand(-SCENERY_LIMIT,SCENERY_LIMIT);z=rand(-SCENERY_LIMIT,SCENERY_LIMIT);tries++}while(tries<20&&(!pointClear(x,z,7)||Math.hypot(x,z)<12||Math.hypot(x,z)>PLAYABLE_EDGE-8));obj.position.set(x,.48,z);obj.rotation.set(rand(-.2,.2),rand(0,6.28),rand(-.2,.2));obj.scale.set(rand(.65,1.25),rand(.55,1),rand(.65,1.25));obj.updateMatrix();bushMatrices.push(obj.matrix.clone())}
+ for(let i=0;i<96;i++){let x,z,tries=0;do{x=rand(-SCENERY_LIMIT,SCENERY_LIMIT);z=rand(-SCENERY_LIMIT,SCENERY_LIMIT);tries++}while(tries<20&&(!pointClear(x,z,7,true)||Math.hypot(x,z)<12||Math.hypot(x,z)>PLAYABLE_EDGE-8));obj.position.set(x,.48,z);obj.rotation.set(rand(-.2,.2),rand(0,6.28),rand(-.2,.2));obj.scale.set(rand(.65,1.25),rand(.55,1),rand(.65,1.25));obj.updateMatrix();bushMatrices.push(obj.matrix.clone())}
  addChunkedInstances(bushGeo,bushMat,bushMatrices,true);
  // Crates and barrels near huts are partitioned too, so low chunk ranges
  // remove distant settlement clutter from both PC and mobile rendering.
@@ -851,7 +904,7 @@ function updateZone(dt){if(MP.active){setZoneRadius(MP.zr);return}zone.elapsed+=
 const cameraForwardFlatScratch=new THREE.Vector3(),cameraDesiredScratch=new THREE.Vector3(),cameraTargetScratch=new THREE.Vector3();
 function updateCamera(dt){if(firstPersonUpdate(dt))return;const forward=cameraForwardFlatScratch.set(Math.sin(camYaw),0,-Math.cos(camYaw));const desired=cameraDesiredScratch.copy(player.pos).addScaledVector(forward,-8.5);desired.y+=3.9;camera.position.lerp(desired,1-Math.exp(-dt*7));const target=cameraTargetScratch.copy(player.pos);target.y+=1.55;target.addScaledVector(cameraForward(),12);camera.lookAt(target);}
 function updateHUD(){hud.hp.textContent=Math.max(0,Math.ceil(player.health));hud.shield.textContent=Math.max(0,Math.ceil(player.shield));hud.hpBar.style.width=THREE.MathUtils.clamp(player.health,0,100)+'%';hud.shieldBar.style.width=THREE.MathUtils.clamp(player.shield,0,100)+'%';hud.ammo.textContent=player.ammo;hud.kills.textContent=player.kills;let alive=1;for(const b of bots)if(b.alive)alive++;hud.remaining.textContent=MP.active?MP.aliveCount:alive;hud.zone.textContent=Math.hypot(player.pos.x,player.pos.z)>zone.radius?'⚠ OUTSIDE STORM':'SAFE ZONE';}
-function drawMinimap(){const c=mctx,w=304,h=304,scale=MINIMAP_WORLD_SCALE;c.clearRect(0,0,w,h);c.fillStyle='#0b1e2b';c.fillRect(0,0,w,h);c.strokeStyle='#ffffff35';c.lineWidth=2;c.beginPath();c.arc(152,152,PLAYABLE_EDGE*scale,0,Math.PI*2);c.stroke();c.strokeStyle='#70e8ff';c.lineWidth=3;c.beginPath();c.arc(152,152,zone.radius*scale,0,Math.PI*2);c.stroke();c.fillStyle='#ff7777';for(const b of bots)if(b.alive){c.beginPath();c.arc(152+b.pos.x*scale,152+b.pos.z*scale,3.4,0,Math.PI*2);c.fill()}if(MP.active){c.fillStyle='#ff7777';for(const r of MP.players.values()){c.beginPath();c.arc(152+r.x*scale,152+r.z*scale,3.4,0,Math.PI*2);c.fill()}}c.fillStyle='#fff';c.beginPath();c.arc(152+player.pos.x*scale,152+player.pos.z*scale,5,0,Math.PI*2);c.fill();}
+function drawMinimap(){const c=mctx,w=304,h=304,scale=MINIMAP_WORLD_SCALE;c.clearRect(0,0,w,h);c.fillStyle='#0b1e2b';c.fillRect(0,0,w,h);c.strokeStyle='#ffffff35';c.lineWidth=2;c.beginPath();c.arc(152,152,PLAYABLE_EDGE*scale,0,Math.PI*2);c.stroke();c.fillStyle='#8799a866';c.fillRect(152+(CITY_CENTER_X-50)*scale,152+(CITY_CENTER_Z-50)*scale,100*scale,100*scale);c.strokeStyle='#b9cbd5';c.lineWidth=1;c.strokeRect(152+(CITY_CENTER_X-50)*scale,152+(CITY_CENTER_Z-50)*scale,100*scale,100*scale);c.strokeStyle='#70e8ff';c.lineWidth=3;c.beginPath();c.arc(152,152,zone.radius*scale,0,Math.PI*2);c.stroke();c.fillStyle='#ff7777';for(const b of bots)if(b.alive){c.beginPath();c.arc(152+b.pos.x*scale,152+b.pos.z*scale,3.4,0,Math.PI*2);c.fill()}if(MP.active){c.fillStyle='#ff7777';for(const r of MP.players.values()){c.beginPath();c.arc(152+r.x*scale,152+r.z*scale,3.4,0,Math.PI*2);c.fill()}}c.fillStyle='#fff';c.beginPath();c.arc(152+player.pos.x*scale,152+player.pos.z*scale,5,0,Math.PI*2);c.fill();}
 function endMatch(won,msg){const earned=shopAward(won),wx=warAward(won),rk=ranked&&!MP.active?rankedAward(won):(MP.ranked&&MP.rankRes?rankMpText(MP.rankRes):'');gameOver=true;started=false;document.body.classList.remove('mobile-playing');document.querySelector('#mobileControls').style.display='none';document.exitPointerLock?.();overlay.style.display='grid';document.querySelector('.eyebrow').textContent=won?'CHAMPION':'MATCH OVER';document.querySelector('h1').innerHTML=won?'VICTORY<br><span>ROYALE</span>':'GAME<br><span>OVER</span>';subtitle.innerHTML=(msg||(won?'You survived the drop and cleared the arena.':'The arena got the better of you this time.'))+'<br><b>Eliminations: '+player.kills+'</b><br><b>+'+earned+' coins</b> · total '+shop.coins+rk+wx;startBtn.textContent='PLAY AGAIN';startBtn.style.display='inline-block';rankedBtn.style.display='none';mpBtn.style.display='none';rankedMpBtn.style.display='none';mpName.style.display='none';mpLobby.style.display='none';shopBtn.style.display='none';warBtn.style.display='none';}
 
 // ======================= SKIN SHOP =======================
