@@ -315,3 +315,11 @@ DOWNTOWN CITY UPDATE
 - Building footprints are added to client movement/bullet collision. Online server bots also avoid the city building footprints; other existing server-side bot scenery limitations (trees/huts) remain unchanged.
 - The minimap now shows the city district as a shaded square.
 - Deploy the updated game.js to Vercel and the updated server.js to Render together. index.html and style.css are unchanged.
+
+FULL DOWNTOWN + STORM UPDATE
+- Rebuilt downtown as a 4-by-4 district with 16 multi-storey buildings, storefronts, windows, sidewalks, streetlights, crosswalks and a connected street grid.
+- Added road spurs from downtown to the existing house settlements so the city is physically connected to the main island.
+- City geometry and client collision are created in the shared world setup, so Solo, Ranked, Multiplayer and Ranked Online use the same district.
+- Updated server-side city obstacle data so online bots route around the expanded building layout.
+- Storm now starts at a 153-unit radius, waits 25 seconds before closing, contracts over 330 seconds, and ends at a 38-unit radius. Client and server values match.
+- Existing house sites and the 50-pickup synchronization limit are unchanged.

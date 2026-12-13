@@ -33,13 +33,15 @@ const PLAYABLE_EDGE = 159;          // 106 * MAP_SCALE
 // Must match the six downtown building footprints in game.js. Online bots use
 // these circles too, so they cannot walk straight through the new city buildings.
 const CITY_OBSTACLES = [
-  { x: -22, z: 34, r: 8.84 }, { x: 22, z: 34, r: 8.84 },
-  { x: -22, z: 78, r: 8.84 }, { x: 22, z: 78, r: 8.84 }
+  { x: -48, z: 12, r: 9.52 }, { x: -16, z: 12, r: 10.20 }, { x: 16, z: 12, r: 10.20 }, { x: 48, z: 12, r: 9.52 },
+  { x: -48, z: 44, r: 10.20 }, { x: -16, z: 44, r: 10.20 }, { x: 16, z: 44, r: 9.52 }, { x: 48, z: 44, r: 10.20 },
+  { x: -48, z: 76, r: 10.20 }, { x: -16, z: 76, r: 9.52 }, { x: 16, z: 76, r: 10.20 }, { x: 48, z: 76, r: 10.20 },
+  { x: -48, z: 108, r: 9.52 }, { x: -16, z: 108, r: 10.20 }, { x: 16, z: 108, r: 10.20 }, { x: 48, z: 108, r: 9.52 }
 ];
-const ZONE_START = 141;             // 94 * MAP_SCALE
-const ZONE_END = 25.5;              // 17 * MAP_SCALE
-const ZONE_DELAY = 12;              // seconds before the storm starts closing
-const ZONE_DURATION = 220;          // seconds to close fully
+const ZONE_START = 153;             // wider opening storm keeps the whole downtown playable at drop
+const ZONE_END = 38;                // final circle is larger than before
+const ZONE_DELAY = 25;              // seconds before the storm starts closing
+const ZONE_DURATION = 330;          // seconds to close fully
 const STORM_DAMAGE = 6;             // per second outside the zone
 const PLAYER_DAMAGE = 27;
 const BULLET_SPEED = 57, BULLET_LIFE = 1.45;
