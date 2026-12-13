@@ -341,3 +341,10 @@ TRAIN + UNDERGROUND BUNKER UPDATE
 - Every hall has 5 coloured teleport pads. Each pad sends you to a different station on the island (25 stations in total, marked with a coloured beam).
 - Bots wait in their hall (passive, no shooting) for 4-32 seconds, then teleport to their own station. Nobody can be hurt in a bunker.
 - Online: redeploy server.js + terrain.js + game.js together. Humans spawn in a random bunker; only players in the same hall see each other.
+
+TRAIN LINE UPDATE (solo matches)
+- A railway loops around the whole island through all 8 towns, with a station (platform, canopy, name sign, orange beacons) at each one.
+- A 3-car train runs the loop (about 6 minutes a lap) and waits about 14 seconds at every station.
+- Walk up to the train while it is stopped and press E to board. Press E again at a station to get off. You can look around and shoot while riding.
+- The route is drawn on the map (dashed line, orange squares) and the train shows up as an orange square.
+- Online matches do not have the moving train yet (it is not synced between players).

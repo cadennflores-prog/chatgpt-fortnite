@@ -276,6 +276,44 @@ function roadWet(ax,az,bx,bz){const n=Math.ceil(Math.hypot(bx-ax,bz-az)/9);for(l
  for(const kind in vs){const verts=vs[kind];if(!verts.length)continue;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(verts),3));g.computeVertexNormals();
   const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:kind==='i'?0xd8eefb:0xb7a070,roughness:kind==='i'?.35:1,emissive:kind==='i'?0x1b4a6b:0,emissiveIntensity:.25,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:THREE.DoubleSide}));m.receiveShadow=true;m.frustumCulled=false;scene.add(m)}
 })();
+// ---------- Surface railway: a loop through every town, one station per town ----------
+const RAIL=(function(){
+ const tw=DZT.TOWNS;if(tw.length<3)return null;
+ const STEP=5,sts=tw.map(t=>{const d=Math.hypot(t.x,t.z)||1;return{name:t.name,x:t.x-t.x/d*24,z:t.z-t.z/d*24,ang:Math.atan2(t.z,t.x)}}).sort((a,b)=>a.ang-b.ang);
+ const nSt=sts.length,ctrl=[];
+ for(let i=0;i<nSt;i++){const a=sts[i],b=sts[(i+1)%nSt];ctrl.push({x:a.x,z:a.z,st:i});const L=Math.hypot(b.x-a.x,b.z-a.z),n=Math.max(1,Math.round(L/45));for(let k=1;k<n;k++){const t=k/n;ctrl.push({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t})}}
+ const keepOut=c=>{ // push a control point out of lakes, the castle grounds and huts
+  for(const l of DZT.LAKES){const dx=c.x-l.x,dz=c.z-l.z,d=Math.hypot(dx,dz)||1,lim=l.r*1.75+14;if(d<lim){c.x=l.x+dx/d*lim;c.z=l.z+dz/d*lim}}
+  if(CASTLE){const dx=c.x-CASTLE.x,dz=c.z-CASTLE.z,d=Math.hypot(dx,dz)||1,lim=CASTLE.half+85;if(d<lim){c.x=CASTLE.x+dx/d*lim;c.z=CASTLE.z+dz/d*lim}}
+  for(const h of HUT_SITES){const dx=c.x-h[0],dz=c.z-h[1],d=Math.hypot(dx,dz)||1;if(d<20){c.x=h[0]+dx/d*20;c.z=h[1]+dz/d*20}}
+ };
+ for(let it=0;it<8;it++){
+  for(const c of ctrl)if(c.st===undefined)keepOut(c);
+  const m=ctrl.length;const nx=ctrl.map((c,i)=>{if(c.st!==undefined)return c;const a=ctrl[(i+m-1)%m],b=ctrl[(i+1)%m];return{x:c.x*.5+(a.x+b.x)*.25,z:c.z*.5+(a.z+b.z)*.25}});
+  for(let i=0;i<m;i++)if(ctrl[i].st===undefined){ctrl[i].x=nx[i].x;ctrl[i].z=nx[i].z}
+ }
+ for(const c of ctrl)if(c.st===undefined)keepOut(c);
+ // closed Catmull-Rom through the control points, resampled every STEP units
+ const m=ctrl.length,dense=[];
+ for(let i=0;i<m;i++){const p0=ctrl[(i+m-1)%m],p1=ctrl[i],p2=ctrl[(i+1)%m],p3=ctrl[(i+2)%m];
+  for(let k=0;k<10;k++){const t=k/10,t2=t*t,t3=t2*t,f=(a,b,c,d)=>.5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t2+(-a+3*b-3*c+d)*t3);dense.push([f(p0.x,p1.x,p2.x,p3.x),f(p0.z,p1.z,p2.z,p3.z)])}}
+ const cum=[0];for(let i=1;i<=dense.length;i++){const a=dense[i-1],b=dense[i%dense.length];cum.push(cum[i-1]+Math.hypot(b[0]-a[0],b[1]-a[1]))}
+ const len=cum[cum.length-1],N=Math.floor(len/STEP),P=[],real=len/N;
+ let j=0;for(let i=0;i<N;i++){const d=i*real;while(cum[j+1]<d)j++;const a=dense[j],b=dense[(j+1)%dense.length],t=(d-cum[j])/((cum[j+1]-cum[j])||1);P.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}
+ // station positions along the loop
+ const stations=sts.map((q,i)=>{let bi=0,bd=1e9;for(let k=0;k<N;k++){const d=Math.hypot(P[k][0]-q.x,P[k][1]-q.z);if(d<bd){bd=d;bi=k}}return{name:q.name,idx:bi,s:bi*real,x:P[bi][0],z:P[bi][1]}});
+ stations.sort((a,b)=>a.s-b.s);
+ // rail height: follows the ground, over lakes it rides on a bridge; smoothed, and level through stations
+ let Y=P.map(p=>Math.max(terrainH(p[0],p[1]),WATER_Y+.8)+.3);
+ for(let pass=0;pass<4;pass++){const Z=Y.slice();for(let i=0;i<N;i++){let sum=0;for(let k=-6;k<=6;k++)sum+=Y[(i+k+N)%N];Z[i]=sum/13}Y=Z}
+ for(const st of stations){st.y=Math.max(terrainH(st.x,st.z),WATER_Y+.8)+.3}
+ for(let i=0;i<N;i++){let w=0,sy=0;for(const st of stations){let d=Math.abs(i-st.idx);d=Math.min(d,N-d);const dd=d*real,ww=dd<45?1:dd<100?1-(dd-45)/55:0;if(ww>w){w=ww;sy=st.y}}if(w>0)Y[i]=Y[i]*(1-w)+sy*w}
+ for(let i=0;i<N;i++){const g=terrainH(P[i][0],P[i][1]);if(Y[i]<g+.15)Y[i]=g+.15} // never buried
+ const out={P,Y,N,STEP:real,len,stations,
+  at(sv,o){const f=(((sv%len)+len)%len)/real,i=Math.floor(f)%N,k=(i+1)%N,t=f-Math.floor(f);o.x=P[i][0]+(P[k][0]-P[i][0])*t;o.z=P[i][1]+(P[k][1]-P[i][1])*t;o.y=Y[i]+(Y[k]-Y[i])*t;const dx=P[k][0]-P[i][0],dz=P[k][1]-P[i][1],l=Math.hypot(dx,dz)||1;o.tx=dx/l;o.tz=dz/l;o.slope=(Y[k]-Y[i])/real;return o}};
+ for(let k=0;k<N;k+=3){const a=P[k],b=P[(k+3)%N];addRoad(a[0],a[1],b[0],b[1],10,'r')} // keeps trees and rocks off the line
+ return out;
+})();
 for(let i=0;i<Math.round(138*AREA_K);i++){let x,z;do{x=rand(-SCENERY_LIMIT,SCENERY_LIMIT);z=rand(-SCENERY_LIMIT,SCENERY_LIMIT)}while(!pointClear(x,z,19)||Math.hypot(x,z)>PLAYABLE_EDGE-8);if(Math.random()<.72)addTree(x,z,rand(.72,1.3));else addRock(x,z,rand(.7,1.35));}
 // Repeated static hut parts are instanced across nearby map chunks. This keeps
 // the same geometry/material detail while avoiding dozens of separate Mesh draws.
@@ -654,6 +692,52 @@ function bunkerCollide(pos,radius){
  for(const o of bunkerObs){const dx=lp.x-o.x,dz=lp.z-o.z,d2=dx*dx+dz*dz,min=radius+o.r;if(d2<min*min&&d2>.001){const d=Math.sqrt(d2);lp.x=o.x+dx/d*min;lp.z=o.z+dz/d*min}}
  const lx=BUNKER.hallX-1.5,lz=BUNKER.hallZ-1.5;pos.x=Math.max(-lx,Math.min(lx,lp.x));pos.z=cz+Math.max(-lz,Math.min(lz,lp.z));
 }
+// ---------- Surface railway: track, stations and the train ----------
+const railTrain=new THREE.Group();scene.add(railTrain);
+const RT={s:0,v:0,state:'dwell',dwell:14,at:0,next:1,cars:[],o:{}}; // s = position of the middle car along the loop
+const RT_CAR_OFF=[15.5,0,-15.5],RT_VMAX=20,RT_ACC=5,RT_DWELL=14;
+(function buildRail(){
+ if(!RAIL)return;
+ const N=RAIL.N,P=RAIL.P,Y=RAIL.Y,nrm=i=>{const a=P[(i+N-1)%N],b=P[(i+1)%N],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1;return[-dz/l,dx/l]};
+ const ribbon=(off,hw,dy)=>{const v=[];for(let i=0;i<N;i++){const k=(i+1)%N,a=nrm(i),b=nrm(k),A=P[i],B=P[k];
+   const l0=[A[0]+a[0]*(off+hw),Y[i]+dy,A[1]+a[1]*(off+hw)],r0=[A[0]+a[0]*(off-hw),Y[i]+dy,A[1]+a[1]*(off-hw)],l1=[B[0]+b[0]*(off+hw),Y[k]+dy,B[1]+b[1]*(off+hw)],r1=[B[0]+b[0]*(off-hw),Y[k]+dy,B[1]+b[1]*(off-hw)];
+   v.push(...l0,...r0,...l1,...r0,...r1,...l1)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(v),3));g.computeVertexNormals();return g};
+ const mk=(g,mat)=>{const m=new THREE.Mesh(g,mat);m.frustumCulled=false;scene.add(m);return m};
+ mk(ribbon(0,2.8,-.08),new THREE.MeshStandardMaterial({color:0x6d6a64,roughness:1,side:THREE.DoubleSide}));
+ const railMat=new THREE.MeshStandardMaterial({color:0xc4c8d0,roughness:.35,metalness:.6,emissive:0x20242a,side:THREE.DoubleSide});
+ mk(ribbon(.95,.13,.16),railMat);mk(ribbon(-.95,.13,.16),railMat);
+ // sleepers
+ {const cnt=Math.floor(RAIL.len/2.4),im=new THREE.InstancedMesh(new THREE.BoxGeometry(3.2,.14,.45),new THREE.MeshStandardMaterial({color:0x4a3a2c,roughness:1}),cnt),o={};
+  for(let i=0;i<cnt;i++){RAIL.at(i*2.4,o);dummy.position.set(o.x,o.y+.06,o.z);dummy.rotation.set(0,Math.atan2(-o.tx,-o.tz),0);dummy.scale.set(1,1,1);dummy.updateMatrix();im.setMatrixAt(i,dummy.matrix)}
+  im.frustumCulled=false;scene.add(im)}
+ // pillars where the line rides above the ground (bridges and embankments)
+ {const ms=[];for(let i=0;i<N;i+=4){const g=terrainH(P[i][0],P[i][1]),top=Y[i]-.15,bot=Math.min(g,WATER_Y)-.5;if(top-g>1.2){const h=top-bot;dummy.position.set(P[i][0],bot+h/2,P[i][1]);dummy.rotation.set(0,0,0);dummy.scale.set(1,h,1);dummy.updateMatrix();ms.push(dummy.matrix.clone())}}
+  if(ms.length){const im=new THREE.InstancedMesh(new THREE.CylinderGeometry(.7,.9,1,8),new THREE.MeshStandardMaterial({color:0x7d8388,roughness:.9}),ms.length);ms.forEach((m,i)=>im.setMatrixAt(i,m));im.frustumCulled=false;scene.add(im)}}
+ // stations: a platform on the left of the track, a canopy, a name sign and two orange beacons you can spot from far away
+ const o={},platMat=new THREE.MeshStandardMaterial({color:0xb9b2a2,roughness:.9}),roofMat=new THREE.MeshStandardMaterial({color:0x2e9d6a,roughness:.6}),postMat=new THREE.MeshStandardMaterial({color:0x40464d,roughness:.8}),beaconMat=new THREE.MeshBasicMaterial({color:0xffa72e});
+ for(const st of RAIL.stations){RAIL.at(st.s,o);const g=new THREE.Group();g.position.set(st.x,st.y,st.z);g.rotation.y=Math.atan2(-o.tz,o.tx);
+  bkBox(40,.7,5,0,-.1,5.4,platMat,g);bkBox(40,.15,.5,0,.28,3.05,bkMat.stripe,g);
+  for(const px of[-15,-5,5,15])for(const pz of[3.8,7]){bkBox(.3,3.8,.3,px,1.9,pz,postMat,g)}
+  bkBox(34,.3,6.4,0,3.9,5.4,roofMat,g);
+  const lab=bkLabel(st.name.toUpperCase(),'#ffd37a');lab.scale.set(14,3.5,1);lab.position.set(0,7.2,5.4);g.add(lab);
+  for(const bx of[-19,19]){bkBox(.5,14,.5,bx,7,8.4,beaconMat,g)}
+  scene.add(g);st.group=g}
+ // train: 3 cars
+ const white=new THREE.MeshStandardMaterial({color:0xe8ecef,roughness:.5,metalness:.2}),green=new THREE.MeshStandardMaterial({color:0x2e9d6a,roughness:.55}),roofC=new THREE.MeshStandardMaterial({color:0x8e979f,roughness:.7});
+ for(let c=0;c<3;c++){const car=new THREE.Group(),L=14,W=4.4,y0=.7;car.rotation.order='YZX';
+  bkBox(L,.4,W,0,y0,0,bkMat.dark,car);bkBox(L,.3,W,0,y0+4.2,0,roofC,car);
+  for(const sz of[-1,1]){bkBox(L,1.1,.2,0,y0+.75,sz*W/2,white,car);bkBox(L,.5,.2,0,y0+3.85,sz*W/2,white,car);bkBox(L,.3,.21,0,y0+1.3,sz*W/2,green,car);
+   for(let k=-3;k<=3;k++)bkBox(.35,1.7,.22,k*2,y0+2.35,sz*W/2,white,car);
+   bkBox(L,1.7,.05,0,y0+2.35,sz*W/2,bkMat.glass,car)}
+  bkBox(.3,3.8,W,-L/2,y0+2.2,0,white,car);bkBox(.3,3.8,W,L/2,y0+2.2,0,white,car);
+  for(const sz of[-1,1])for(let k=-2;k<=2;k++)bkBox(1.6,.45,.9,k*2.6,y0+.65,sz*1.6,bkMat.seat,car);
+  bkBox(L-1,.12,.7,0,y0+4,0,bkMat.lamp,car);
+  for(const bx of[-4.5,4.5])bkBox(3,.6,3.4,bx,.3,0,postMat,car); // bogies
+  if(c===0){bkBox(.2,.5,1,L/2+.1,y0+1.6,1.4,bkMat.lamp,car);bkBox(.2,.5,1,L/2+.1,y0+1.6,-1.4,bkMat.lamp,car)}
+  car.visible=true;railTrain.add(car);RT.cars.push(car)}
+ RT.s=RAIL.stations[0].s;RT.at=0;RT.next=1%RAIL.stations.length;
+})();
 const player={group:makeCharacter(false),pos:new THREE.Vector3(0,0,0),health:100,shield:50,ammo:30,maxAmmo:30,reload:0,cooldown:0,invuln:0,kills:0,moveAmount:0,aiming:false,fireAnim:0,hitReact:0};
 // Only the local player casts a moving character shadow; the 48 bots receive
 // scene shadows but do not each add another shadow-caster draw pass.
@@ -971,6 +1055,7 @@ function animateCharacter(group,dt,moveAmount,runFactor=0,fireKick=0,reloadBlend
 }
 const playerForwardScratch=new THREE.Vector3(),playerRightScratch=new THREE.Vector3(),playerMoveScratch=new THREE.Vector3(),playerNextScratch=new THREE.Vector3();
 function updatePlayer(dt){
+ if(player.riding){ridePlayer(dt);return}
  const forward=playerForwardScratch.set(Math.sin(camYaw),0,-Math.cos(camYaw));
  const right=playerRightScratch.set(Math.cos(camYaw),0,Math.sin(camYaw));
  const move=playerMoveScratch.set(0,0,0);
@@ -1210,8 +1295,9 @@ function buildMapTexture(){ // painted in small time slices so loading never sta
   if(j<W){setTimeout(slice,0);return}
   ctx.putImageData(img,0,0);
   ctx.strokeStyle='rgba(226,204,152,.95)';ctx.lineWidth=2.4;ctx.lineCap='round';ctx.beginPath();
-  for(const r of roads)if(r.kind!=='i'){ctx.moveTo((r.ax+half)*MAP_K,(r.az+half)*MAP_K);ctx.lineTo((r.bx+half)*MAP_K,(r.bz+half)*MAP_K)}ctx.stroke();
+  for(const r of roads)if(r.kind!=='i'&&r.kind!=='r'){ctx.moveTo((r.ax+half)*MAP_K,(r.az+half)*MAP_K);ctx.lineTo((r.bx+half)*MAP_K,(r.bz+half)*MAP_K)}ctx.stroke();
   ctx.strokeStyle='rgba(120,200,255,.95)';ctx.beginPath();for(const r of roads)if(r.kind==='i'){ctx.moveTo((r.ax+half)*MAP_K,(r.az+half)*MAP_K);ctx.lineTo((r.bx+half)*MAP_K,(r.bz+half)*MAP_K)}ctx.stroke();
+  if(RAIL){ctx.strokeStyle='rgba(240,240,245,.95)';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();for(let i=0;i<=RAIL.N;i+=3){const p=RAIL.P[i%RAIL.N],x=(p[0]+half)*MAP_K,y=(p[1]+half)*MAP_K;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#ff9d2e';for(const st of RAIL.stations)ctx.fillRect((st.x+half)*MAP_K-3,(st.z+half)*MAP_K-3,6,6)}
   ctx.fillStyle='#7a4c2e';for(const [hx,hz] of HUT_SITES)ctx.fillRect((hx+half)*MAP_K-1.5,(hz+half)*MAP_K-1.5,3,3);
   mapReady=true;
  }
@@ -1245,6 +1331,7 @@ function drawMinimap(){
  shadeOutsideZone(c,(zone.x-px)*sc+half,(zone.z-pz)*sc+half,zone.radius*sc,W);
  c.textAlign='center';c.font='bold 12px sans-serif';
  for(const t of PLACES){const x=(t.x-px)*sc+half,y=(t.z-pz)*sc+half;if(x<-30||x>W+30||y<-12||y>W+12)continue;c.fillStyle=t===CASTLE?'#9fe0ff':'#ffd37a';c.beginPath();c.arc(x,y,4,0,6.2832);c.fill();c.lineWidth=3;c.strokeStyle='#000b';c.strokeText(t.name,x,y-8);c.fillStyle='#fff';c.fillText(t.name,x,y-8)}
+ if(RAIL&&!MP.active&&RT.cars[1]){const tx=(RT.cars[1].position.x-px)*sc+half,ty=(RT.cars[1].position.z-pz)*sc+half;if(tx>0&&tx<W&&ty>0&&ty<W){c.fillStyle='#ff9d2e';c.fillRect(tx-4,ty-4,8,8);c.strokeStyle='#fff';c.lineWidth=1.5;c.strokeRect(tx-4,ty-4,8,8)}}
  drawEnemyMarks(c,sc,px,pz,half,half,now,4.5);
  drawYouMarker(c,half,half,1.25);
  c.fillStyle='#fff';c.font='bold 13px sans-serif';c.fillText('N',half,16);
@@ -1259,6 +1346,7 @@ function drawBigMap(){
  for(const l of DZT.LAKES){const x=l.x*k+h,y=l.z*k+h;c.lineWidth=3;c.strokeStyle='#0008';c.strokeText(l.name,x,y+4);c.fillStyle='#d4efff';c.fillText(l.name,x,y+4)}
  c.font='bold 15px sans-serif';
  for(const t of PLACES){const x=t.x*k+h,y=t.z*k+h;c.fillStyle=t===CASTLE?'#9fe0ff':'#ffd37a';c.beginPath();c.arc(x,y,5,0,6.2832);c.fill();c.lineWidth=4;c.strokeStyle='#000c';c.strokeText(t.name,x,y-10);c.fillStyle='#fff';c.fillText(t.name,x,y-10)}
+ if(RAIL&&!MP.active&&RT.cars[1]){const tx=RT.cars[1].position.x*k+h,ty=RT.cars[1].position.z*k+h;c.fillStyle='#ff9d2e';c.fillRect(tx-6,ty-6,12,12);c.strokeStyle='#fff';c.lineWidth=2;c.strokeRect(tx-6,ty-6,12,12);c.font='bold 11px sans-serif';c.fillStyle='#fff';c.fillText('TRAIN',tx,ty-10)}
  drawEnemyMarks(c,k,0,0,h,h,now,4);
  drawYouMarker(c,player.pos.x*k+h,player.pos.z*k+h,1.4);
 }
@@ -2043,7 +2131,7 @@ function beginIntro(){
      else{const m=n-12,car=(m%2)*2;b.seat=[-7-car*15+(Math.floor(m/2)-2)*1.5,(m%2?.55:-.55),Math.random()*6.28,0,0]}}});
   }
  }
- player.pos.set(sp[0],BY,sp[1]);player.group.position.copy(player.pos);player.group.userData.baseY=BY;setUnder(true);
+ player.riding=false;player.pos.set(sp[0],BY,sp[1]);player.group.position.copy(player.pos);player.group.userData.baseY=BY;setUnder(true);
  intro={t:0,sp};camYaw=Math.PI/2;camPitch=0;player.group.visible=false;introHint.style.display='block';
  trainGroup.position.x=BUNKER.tunnelStartX+46;
  camera.position.set(trainGroup.position.x-22,BY+2.4,BUNKER.centers[myB]+.8);
@@ -2100,13 +2188,62 @@ function surfaceFromBunker(stn){
  setTimeout(()=>{fadeEl.style.transition='opacity .6s';fadeEl.style.opacity='0'},250);
  showToast('TELEPORTED TO STATION '+(stn+1)+' — LOOT UP, STAY OUT OF THE STORM');
 }
+// ---------- Train driving, boarding ----------
+const railHint=document.createElement('div');railHint.style.cssText='position:fixed;left:50%;bottom:16%;transform:translateX(-50%);color:#fff;font:700 15px system-ui,sans-serif;letter-spacing:.1em;text-shadow:0 2px 8px #000;z-index:31;display:none;text-align:center;background:rgba(8,16,24,.55);padding:8px 16px;border-radius:10px';document.body.appendChild(railHint);
+let railELatch=false,railUiT=0;const railTmp=new THREE.Vector3();
+function railNear(){let best=1e9;for(const c of RT.cars){const d=Math.hypot(c.position.x-player.pos.x,c.position.z-player.pos.z);if(d<best&&Math.abs(c.position.y-player.pos.y)<5)best=d}return best}
+function boardTrain(){player.riding=true;player.rideLX=rand(-3,3);player.rideLZ=rand(-.7,.7);fireHeld=false;showToast('ALL ABOARD — E TO GET OFF WHEN THE TRAIN STOPS AT A STATION')}
+function leaveTrain(){const st=RAIL.stations[RT.at],o=RT.o;RAIL.at(st.s,o);const x=o.x-o.tz*7.8+o.tx*rand(-8,8),z=o.z+o.tx*7.8+o.tz*rand(-8,8);
+ player.riding=false;player.pos.set(x,terrainH(x,z),z);player.invuln=Math.max(player.invuln,1);showToast('STATION: '+st.name.toUpperCase())}
+function updateTrain(dt){
+ if(!RAIL)return;
+ if(MP.active){railTrain.visible=false;return} // the train only runs in solo matches (it is not synced online)
+ if(player.dead)player.riding=false;
+ const n=RAIL.stations.length,len=RAIL.len;
+ if(RT.state==='dwell'){RT.dwell-=dt;RT.v=0;if(RT.dwell<=0){RT.state='go';RT.next=(RT.at+1)%n}}
+ else{
+  const tgt=RAIL.stations[RT.next].s;let dN=((tgt-RT.s)%len+len)%len;
+  const vT=Math.min(RT_VMAX,Math.sqrt(2*RT_ACC*.8*Math.max(dN-.4,0)));
+  RT.v+=Math.max(-RT_ACC*1.6*dt,Math.min(RT_ACC*dt,vT-RT.v));
+  RT.s+=RT.v*dt;
+  const d2=((tgt-RT.s)%len+len)%len;
+  if(d2<.35||d2>len-40||(RT.v<.4&&d2<3)){RT.s=tgt;RT.v=0;RT.state='dwell';RT.dwell=RT_DWELL;RT.at=RT.next}
+ }
+ const o=RT.o;
+ for(let i=0;i<3;i++){const car=RT.cars[i];RAIL.at(RT.s+RT_CAR_OFF[i],o);car.position.set(o.x,o.y,o.z);car.rotation.set(0,Math.atan2(-o.tz,o.tx),Math.atan(o.slope))}
+ const near=railNear();
+ railTrain.visible=player.riding||Math.hypot(RT.cars[1].position.x-player.pos.x,RT.cars[1].position.z-player.pos.z)<900;
+ if(keys.e&&!railELatch){railELatch=true;
+  if(!player.dead&&!player.under&&!intro){
+   if(player.riding){if(RT.state==='dwell'&&RT.dwell>.8)leaveTrain();else showToast('WAIT UNTIL THE TRAIN STOPS AT A STATION')}
+   else if(near<9&&RT.state==='dwell'&&RT.dwell>1.5)boardTrain();
+   else if(near<9&&RT.state==='go')showToast('THE TRAIN IS MOVING')}
+ }
+ if(!keys.e)railELatch=false;
+ railUiT-=dt;if(railUiT<=0){railUiT=.15;let txt='';
+  if(!player.dead&&!player.under&&!intro){
+   if(player.riding){txt=RT.state==='dwell'?'🚆 '+RAIL.stations[RT.at].name.toUpperCase()+' · E TO GET OFF · DEPARTS IN '+Math.max(0,Math.ceil(RT.dwell))+'s':'🚆 RIDING · NEXT STOP: '+RAIL.stations[RT.next].name.toUpperCase()+' · '+Math.round(((RAIL.stations[RT.next].s-RT.s)%len+len)%len)+'m'}
+   else if(near<9&&RT.state==='dwell'&&RT.dwell>1.5)txt='E — BOARD THE TRAIN ('+RAIL.stations[RT.at].name.toUpperCase()+') · DEPARTS IN '+Math.ceil(RT.dwell)+'s'}
+  railHint.textContent=txt;railHint.style.display=txt?'block':'none'}
+}
+function ridePlayer(dt){ // you stand inside the middle car and move with it
+ const car=RT.cars[1];car.updateMatrixWorld(true);railTmp.set(player.rideLX,.95,player.rideLZ);car.localToWorld(railTmp);
+ player.pos.copy(railTmp);player.group.position.copy(railTmp);player.group.userData.baseY=railTmp.y;player.moving=false;
+ player.group.rotation.y+=Math.atan2(Math.sin(-camYaw-player.group.rotation.y),Math.cos(-camYaw-player.group.rotation.y))*Math.min(1,dt*10);
+ const rig=player.group.userData.rig;rig.phase+=dt*1.4;
+ animateCharacter(player.group,dt,0,0,player.fireAnim||0,player.reload>0?THREE.MathUtils.clamp(1-player.reload/1.25,0,1):0,0,player.hitReact||0);
+ player.fireAnim=Math.max(0,(player.fireAnim||0)-dt*6);player.hitReact=Math.max(0,(player.hitReact||0)-dt*4);
+ if(player.cooldown>0)player.cooldown-=dt;if(player.invuln>0)player.invuln-=dt;
+ if(player.reload>0){player.reload-=dt;if(player.reload<=0){player.ammo=player.maxAmmo;showToast('RELOADED');sfxReloadEnd()}}
+ if(fireHeld)firePlayer();
+}
 function animate(now=performance.now()){
  requestAnimationFrame(animate);
  if(mobileMode){if(now-lastFrameStamp<1000/MOBILE_FPS_CAP-1)return;lastFrameStamp=now} // skip this tick: too soon after the last drawn frame
  const dt=Math.min(clock.getDelta(),.04);
  if(started&&!paused&&!gameOver){
   updateDayNight(dt);if(intro){if(MP.active)updateMultiplayer(dt);updateIntro(dt)}else{
-  if(player.dead)specUpdate(dt);else{updatePlayer(dt);if(!player.under)aimAssistUpdate(dt)}updateBots(dt);rebuildBotGrid();updateBullets(dt);updatePickups(dt);if(MP.active)updateMultiplayer(dt);updateZone(dt);updateCamera(dt);
+  if(player.dead)specUpdate(dt);else{updatePlayer(dt);if(!player.under)aimAssistUpdate(dt)}updateBots(dt);rebuildBotGrid();updateBullets(dt);updatePickups(dt);if(MP.active)updateMultiplayer(dt);updateZone(dt);updateTrain(dt);updateCamera(dt);
   chunkCullTimer+=dt;if(chunkCullTimer>=.24&&!player.under)updateChunkVisibility();}
   uiAccumulator+=dt;if(uiAccumulator>=.18){updateHUD();drawMinimap();uiAccumulator=0;}
   if(toastLeft>0){toastLeft-=dt;if(toastLeft<=0)toastEl.textContent=''}
