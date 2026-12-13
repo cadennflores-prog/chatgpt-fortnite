@@ -258,7 +258,19 @@ const SKINS=[
  {name:'Aqua Ninja',suit:0x176d72,pants:0x1e343e,armor:0x2ca5a2,accent:0x9affef,gear:0x164b52,helmet:0x12565c,skin:0x9d694e},
  {name:'Copper Viper',suit:0x89512f,pants:0x3a2e2a,armor:0xc37b4b,accent:0xf5c08b,gear:0x563722,helmet:0x704126,skin:0xf0c9a5},
  {name:'Midnight Nova',suit:0x333e69,pants:0x1d263e,armor:0x606fbd,accent:0xb7c7ff,gear:0x252f50,helmet:0x29365e,skin:0x80563f},
- {name:'Whiteout',suit:0xb9c3c7,pants:0x596a76,armor:0xe3e9e8,accent:0x7de7f5,gear:0x7a8d98,helmet:0xe0e8e8,skin:0xc88e69}
+ {name:'Whiteout',suit:0xb9c3c7,pants:0x596a76,armor:0xe3e9e8,accent:0x7de7f5,gear:0x7a8d98,helmet:0xe0e8e8,skin:0xc88e69},
+ {name:'Inferno Drake',suit:0x7a1f1a,pants:0x2a1a1a,armor:0xff5a1f,accent:0xffd23f,gear:0x4a1a14,helmet:0x5c1712,skin:0xd9a07a},
+ {name:'Neon Samurai',suit:0x1b1f3a,pants:0x10122a,armor:0xff2e93,accent:0x39f3ff,gear:0x2a2f5e,helmet:0x151833,skin:0xe0b08c},
+ {name:'Shadow Operative',suit:0x1c1f24,pants:0x121418,armor:0x3a414b,accent:0xff3b3b,gear:0x24282f,helmet:0x16181c,skin:0x8a5a44},
+ {name:'Jungle Mamba',suit:0x2f6b2f,pants:0x1c3a22,armor:0x6fbf3a,accent:0xc8ff4d,gear:0x214d27,helmet:0x254f26,skin:0xb27a56},
+ {name:'Frostbyte',suit:0x2a5f8f,pants:0x1a3350,armor:0x7fd3ff,accent:0xe6fbff,gear:0x1f4a73,helmet:0x9fdcf5,skin:0xeec5a3},
+ {name:'Bubblegum Bandit',suit:0xff7ab8,pants:0x6a3c7a,armor:0xffc2e0,accent:0x7af0ff,gear:0xc85a99,helmet:0xff9ccd,skin:0xf3c9a9},
+ {name:'Emerald Knight',suit:0x0f6b4a,pants:0x123a30,armor:0x2fd49a,accent:0xfff3b0,gear:0x0c4f38,helmet:0x0d5a3f,skin:0xc58a64},
+ {name:'Rust Raider',suit:0x7a4a2a,pants:0x3a2a1f,armor:0xa8643a,accent:0xe8c07a,gear:0x56331c,helmet:0x6a3d22,skin:0xd29a73},
+ {name:'Void Walker',suit:0x2b1650,pants:0x150b2b,armor:0x7a3fe0,accent:0xd9a6ff,gear:0x3a2070,helmet:0x1f0f40,skin:0xa97c62},
+ {name:'Sunset Striker',suit:0xd9622b,pants:0x4a2340,armor:0xffa24d,accent:0xffe29a,gear:0x8f3c24,helmet:0xb04a28,skin:0xe6b48e},
+ {name:'Chrome Phantom',suit:0x9aa3ad,pants:0x4b5560,armor:0xd8dee4,accent:0x4de1ff,gear:0x6b7681,helmet:0xc4ccd3,skin:0xcb9570},
+ {name:'Gold Rush',suit:0x8a6a10,pants:0x2f2a12,armor:0xffd700,accent:0xfff7b8,gear:0x5e4a0c,helmet:0xc9a20a,skin:0xe3ae86}
 ];
 function mergeCharacterParts(parts){
  const converted=parts.map(part=>{
@@ -869,7 +881,7 @@ function endMatch(won,msg){const earned=shopAward(won),wx=warAward(won),rk=ranke
 // ======================= SKIN SHOP =======================
 // Coins are earned by playing and saved in this browser (localStorage). Skins are cosmetic only.
 // There is no real-money payment here; coins and unlocks are stored client-side, so they are NOT cheat-proof.
-const SKIN_PRICES=[0,150,150,200,250,300,200,350,300,400,450,500,450,500,600,550,650,600,700,800,900]; // index = SKINS index
+const SKIN_PRICES=[0,150,150,200,250,300,200,350,300,400,450,500,450,500,600,550,650,600,700,800,900,700,600,450,250,350,200,550,300,800,400,650,1000]; // index = SKINS index
 const rarityOf=p=>p===0?['DEFAULT','#9fb6c9']:p<=250?['COMMON','#9fb6c9']:p<=450?['RARE','#4fc3ff']:p<=650?['EPIC','#c27bff']:['LEGENDARY','#ffc247'];
 const shop={coins:250,owned:new Set([0]),equipped:0}; // new players start with 250 coins
 try{

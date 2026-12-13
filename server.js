@@ -45,6 +45,7 @@ const BOT_FILL_TO = Math.min(MAX_PLAYERS, Number(process.env.BOT_FILL_TO) || MAX
 const BOT_DAMAGE = 14, BOT_WALK = 6.5, BOT_SPRINT = 11, BOT_ID_BASE = 2000000000;
 const BOT_NAMES = ['Blaze', 'Viper', 'Nova', 'Rogue', 'Echo', 'Ghost', 'Titan', 'Raven', 'Comet', 'Pixel', 'Storm', 'Ember', 'Jolt', 'Onyx', 'Zephyr', 'Lynx'];
 
+const SKIN_COUNT = 33; // number of skins in game.js (SKINS.length); index 0 is the default skin
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const r2 = v => Math.round(v * 100) / 100;
 
@@ -511,7 +512,7 @@ function dispatch(c, m, now) {
       else if (byName.has(name.toLowerCase())) name = 'Guest' + c.id; // guests cannot copy a registered name
       if (!name) name = 'Player' + c.id;
       const sk = Number(m.skin); // cosmetic only: any valid skin index is allowed
-      c.pref = Number.isInteger(sk) && sk >= 0 && sk <= 20 ? sk : -1;
+      c.pref = Number.isInteger(sk) && sk >= 0 && sk < SKIN_COUNT ? sk : -1;
       const S = m.ranked ? lobbyR : lobby;
       if (S.ranked && !c.user) { send(c, { t: 'lobby_err', m: 'Ranked needs a username: claim one in the Friends panel first.' }); return; }
       c.name = name; c.state = 'queued'; c.vote = null; c.lobby = S;
@@ -581,13 +582,13 @@ function launchMatch(S) {
   const spawn = k => { const a = base + (slots[k] / total) * Math.PI * 2 + (Math.random() - 0.5) * 0.25, r = 70 + Math.random() * 40; return [Math.sin(a) * r, Math.cos(a) * r]; };
   list.forEach((c, i) => {
     const [x, z] = spawn(i);
-    Object.assign(c, { ranked: false, place: 0, match: m, state: 'playing', alive: true, hp: 100, sh: 50, kills: 0, x, z, yaw: 0, flags: 0, lastSt: m.t0, lastShot: 0, violations: 0, skin: c.pref >= 0 ? c.pref : 1 + (i % 20) });
+    Object.assign(c, { ranked: false, place: 0, match: m, state: 'playing', alive: true, hp: 100, sh: 50, kills: 0, x, z, yaw: 0, flags: 0, lastSt: m.t0, lastShot: 0, violations: 0, skin: c.pref >= 0 ? c.pref : 1 + (i % (SKIN_COUNT - 1)) });
     m.players.set(c.id, c);
   });
   for (let k = 0; k < nb; k++) {
     const [x, z] = spawn(list.length + k);
     const nm = BOT_NAMES[k % BOT_NAMES.length] + (k >= BOT_NAMES.length ? ' ' + (Math.floor(k / BOT_NAMES.length) + 1) : '');
-    m.bots.set(BOT_ID_BASE + k, { id: BOT_ID_BASE + k, isBot: true, name: 'BOT ' + nm, match: m, alive: true, hp: 100, sh: 50, kills: 0, x, z, yaw: 0, flags: 0, skin: 1 + (k % 20), seq: 0, nextShot: t + 1500 + Math.random() * 2000, wx: 0, wz: 0, wt: 0, strafe: 1, strafeT: 0 });
+    m.bots.set(BOT_ID_BASE + k, { id: BOT_ID_BASE + k, isBot: true, name: 'BOT ' + nm, match: m, alive: true, hp: 100, sh: 50, kills: 0, x, z, yaw: 0, flags: 0, skin: 1 + (k % (SKIN_COUNT - 1)), seq: 0, nextShot: t + 1500 + Math.random() * 2000, wx: 0, wz: 0, wt: 0, strafe: 1, strafeT: 0 });
   }
   matches.add(m);
   for (const c of list) pres(c);
