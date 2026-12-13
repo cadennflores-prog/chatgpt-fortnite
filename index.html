@@ -71,6 +71,12 @@
    <div class="chunkScaleLabels"><span>FEWER · SMOOTHER</span><span>MORE · FARTHER VIEW</span></div>
    <p id="chunkDescription" class="graphicsDescription">Balanced view · recommended for most devices.</p>
   </div>
+  <div class="chunkSetting" id="musicSetting">
+   <div class="chunkSettingHeading"><strong>LOBBY MUSIC VOLUME</strong><output id="musicVolumeValue" for="musicVolumeSlider">50%</output></div>
+   <input id="musicVolumeSlider" class="chunkSlider" type="range" min="0" max="100" step="1" value="50" aria-label="Lobby music volume">
+   <div class="chunkScaleLabels"><span>MUTE</span><span>LOUD</span></div>
+   <p id="musicDescription" class="graphicsDescription">Music plays in the lobby and stops when a match starts.</p>
+  </div>
   <div class="chunkSetting" id="usernameSetting">
    <div class="chunkSettingHeading"><strong>USERNAME</strong></div>
    <div class="renameRow"><input id="renameInput" maxlength="16" placeholder="NEW USERNAME" autocomplete="off" spellcheck="false" aria-label="New username"><button id="renameBtn" type="button">CHANGE</button></div>

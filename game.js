@@ -1083,6 +1083,43 @@ const lobbyPartGeo=new THREE.BufferGeometry();lobbyPartGeo.setAttribute('positio
 lobbyScene.add(new THREE.Points(lobbyPartGeo,new THREE.PointsMaterial({color:0x8defff,size:.06,transparent:true,opacity:.8,depthWrite:false})));
 const lobbyNameEl=document.querySelector('#lobbyName'),lobbySkinNameEl=document.querySelector('#lobbySkinName');
 let lobbyChar=null,lobbySkin=-1,lobbyOn=false,lobbyTime=0,lobbyDrag=0,lobbyDragging=false,lobbyLastX=0,lobbyLayoutKey='';
+
+// ---------- Lobby music ----------
+// Plays only on the lobby / title / game-over screen and stops (with a short fade) when a match starts.
+// Browsers block audio until the person interacts, so if autoplay is refused it starts on the first tap / key press.
+const MUSIC_URL='assets/Beneath_the_Frosted_Pines.mp3';
+const musicSlider=document.querySelector('#musicVolumeSlider'),musicValueEl=document.querySelector('#musicVolumeValue'),musicDescription=document.querySelector('#musicDescription');
+const lobbyMusic=new Audio(MUSIC_URL);lobbyMusic.loop=true;lobbyMusic.preload='auto';
+let musicVolume=.5,musicWanted=false,musicFade=0,musicFadeTimer=0;
+try{const sv=localStorage.getItem('dropzoneMusicVolume');if(sv!==null&&sv!==''&&Number.isFinite(Number(sv)))musicVolume=Math.min(1,Math.max(0,Number(sv)))}catch(e){}
+function applyMusicVolume(save=true){
+ musicVolume=Math.min(1,Math.max(0,musicVolume));const pct=Math.round(musicVolume*100);
+ musicSlider.value=String(pct);musicValueEl.textContent=pct===0?'MUTED':pct+'%';
+ musicDescription.textContent=pct===0?'Lobby music is muted.':'Music plays in the lobby and stops when a match starts.';
+ if(!musicFadeTimer)lobbyMusic.volume=musicVolume;
+ if(save){try{localStorage.setItem('dropzoneMusicVolume',String(musicVolume))}catch(e){}}
+}
+function musicTryPlay(){
+ if(!musicWanted)return;
+ const p=lobbyMusic.play();
+ if(p&&p.catch)p.catch(()=>{}); // blocked until a gesture; musicUnlock() retries
+}
+function musicUnlock(){ if(musicWanted&&lobbyMusic.paused)musicTryPlay() }
+['pointerdown','keydown','touchstart'].forEach(ev=>addEventListener(ev,musicUnlock,{passive:true}));
+function musicStart(){
+ if(musicWanted)return;musicWanted=true;
+ clearInterval(musicFadeTimer);musicFadeTimer=0;
+ lobbyMusic.currentTime=0;lobbyMusic.volume=musicVolume;musicTryPlay();
+}
+function musicStop(){
+ if(!musicWanted)return;musicWanted=false;
+ clearInterval(musicFadeTimer);
+ if(lobbyMusic.paused){musicFadeTimer=0;return}
+ const start=lobbyMusic.volume,steps=10;let n=0;
+ musicFadeTimer=setInterval(()=>{n++;lobbyMusic.volume=Math.max(0,start*(1-n/steps));if(n>=steps){clearInterval(musicFadeTimer);musicFadeTimer=0;lobbyMusic.pause();lobbyMusic.currentTime=0;lobbyMusic.volume=musicVolume}},40);
+}
+musicSlider.addEventListener('input',()=>{musicVolume=Number(musicSlider.value)/100;applyMusicVolume(true);if(musicWanted&&lobbyMusic.paused)musicTryPlay()});
+applyMusicVolume(false);
 function lobbyPlateUpdate(){lobbyNameEl.textContent=(mpName.value||'').trim()||'YOU';lobbySkinNameEl.textContent=SKINS[shop.equipped].name}
 function lobbyRefresh(){if(lobbyChar)lobbyScene.remove(lobbyChar);lobbyChar=makeCharacter(false,shop.equipped);lobbyScene.add(lobbyChar);lobbySkin=shop.equipped;lobbyPlateUpdate()}
 function lobbyLayout(){ // landscape: fighter on the right of the menu; portrait: fighter above the menu
@@ -1095,7 +1132,7 @@ overlay.addEventListener('pointerdown',e=>{if(e.target!==overlay||!lobbyOn)retur
 overlay.addEventListener('pointermove',e=>{if(!lobbyDragging)return;lobbyDrag+=(e.clientX-lobbyLastX)*.012;lobbyLastX=e.clientX});
 const lobbyDragEnd=()=>{lobbyDragging=false};overlay.addEventListener('pointerup',lobbyDragEnd);overlay.addEventListener('pointercancel',lobbyDragEnd);
 function lobbyRender(dt){
- if(!lobbyOn){lobbyOn=true;document.body.classList.add('lobbyMode')}
+ if(!lobbyOn){lobbyOn=true;document.body.classList.add('lobbyMode');musicStart()}
  if(lobbyLayoutKey!==innerWidth+'x'+innerHeight)lobbyLayout();
  if(lobbySkin!==shop.equipped||!lobbyChar)lobbyRefresh();
  lobbyTime+=dt;if(!lobbyDragging)lobbyDrag*=Math.exp(-dt*.6);
@@ -1106,7 +1143,7 @@ function lobbyRender(dt){
  lobbyPartGeo.attributes.position.needsUpdate=true;
  renderer.render(lobbyScene,lobbyCam);
 }
-function lobbyLeave(){if(lobbyOn){lobbyOn=false;document.body.classList.remove('lobbyMode')}}
+function lobbyLeave(){if(lobbyOn){lobbyOn=false;document.body.classList.remove('lobbyMode');musicStop()}}
 
 function animate(){
  requestAnimationFrame(animate);

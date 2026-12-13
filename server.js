@@ -49,14 +49,38 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const r2 = v => Math.round(v * 100) / 100;
 
 // ---------- static file serving (only the three game files) ----------
-const STATIC = { '/': 'index.html', '/index.html': 'index.html', '/style.css': 'style.css', '/game.js': 'game.js' };
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+const STATIC = { '/': 'index.html', '/index.html': 'index.html', '/style.css': 'style.css', '/game.js': 'game.js', '/assets/Beneath_the_Frosted_Pines.mp3': 'assets/Beneath_the_Frosted_Pines.mp3' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mp3': 'audio/mpeg' };
 
 const connections = new Map(); // id -> connection
 const lobby = new Set();
 const matches = new Set();
 const ipCounts = new Map();
 let lobbyStartAt = 0, nextId = 1, nextMatchId = 1;
+
+
+// Audio needs HTTP Range support (Safari/iOS refuse to play without it, and looping seeks back to the start).
+function serveAudio(req, res, filePath) {
+  fs.stat(filePath, (err, st) => {
+    if (err || !st.isFile()) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('Not found'); return; }
+    const size = st.size, base = { 'content-type': 'audio/mpeg', 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=86400' };
+    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    let start = 0, end = size - 1, status = 200;
+    if (m && (m[1] !== '' || m[2] !== '')) {
+      if (m[1] === '') { start = Math.max(0, size - Number(m[2])); }
+      else { start = Number(m[1]); if (m[2] !== '') end = Math.min(size - 1, Number(m[2])); }
+      if (start > end || start >= size) { res.writeHead(416, { 'content-range': 'bytes */' + size }); res.end(); return; }
+      status = 206; base['content-range'] = 'bytes ' + start + '-' + end + '/' + size;
+    }
+    base['content-length'] = end - start + 1;
+    res.writeHead(status, base);
+    if (req.method === 'HEAD') { res.end(); return; }
+    const stream = fs.createReadStream(filePath, { start, end });
+    stream.on('error', () => res.destroy());
+    res.on('close', () => stream.destroy());
+    stream.pipe(res);
+  });
+}
 
 const server = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0];
@@ -67,6 +91,7 @@ const server = http.createServer((req, res) => {
   }
   const file = STATIC[url];
   if (!file) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('Not found'); return; }
+  if (path.extname(file) === '.mp3') { serveAudio(req, res, path.join(__dirname, file)); return; }
   fs.readFile(path.join(__dirname, file), (err, data) => {
     if (err) { res.writeHead(500, { 'content-type': 'text/plain' }); res.end('Missing file: ' + file); return; }
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });

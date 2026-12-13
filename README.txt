@@ -206,3 +206,10 @@ SAVING FIX UPDATE (redeploy server.js AND game.js together)
 - The Friends panel shows the same storage status under your name, and warns "NEW ACCOUNT" if the server no longer knew your account
   (server lost its data, or this browser lost its saved login: clearing site data, private window, or opening the game from a different address).
   Your #TAG should be the same every time you open the game; if it changes you are on a different account.
+
+
+LOBBY MUSIC UPDATE
+- "Beneath the Frosted Pines" (assets/Beneath_the_Frosted_Pines.mp3) loops on the lobby / title / game-over screen and fades out when a match starts (solo or online). It restarts when you return to the lobby.
+- SETTINGS now has a LOBBY MUSIC VOLUME slider (0 = muted, saved in this browser, default 50%).
+- Browsers block audio until you click/tap/press a key once, so the music starts on your first interaction with the page.
+- server.js now serves the mp3 (with HTTP Range support). Redeploy server.js, game.js, index.html AND the assets folder together.
