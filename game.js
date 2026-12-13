@@ -1037,12 +1037,28 @@ function botNewWaypoint(b,zx,zz,zr){
  b.wp={x,z};b.wpT=rand(8,16)}
 function botSteer(b,tx,tz){const ax=tx-b.pos.x,az=tz-b.pos.z,l=Math.hypot(ax,az)||1;b.mx+=ax/l;b.mz+=az/l}
 const MAX_FULL_BOTS=8,lodSortScratch=new Float32Array(128);
-function botHoldStep(b,dt){ // waiting in a bunker hall: passive (no AI, no shooting), then teleport to its own station
- b.holdT-=dt;
- if(b.holdT<=0){const st=STATIONS[b.stn],x=st[0]+rand(-2.5,2.5),z=st[1]+4.4+rand(-1.5,1.5);b.pos.set(x,terrainH(x,z),z);b.group.position.copy(b.pos);b.group.userData.baseY=b.pos.y;b.group.visible=true;b.group.matrixWorldAutoUpdate=true;b.cpx=x;b.cpz=z;b.lpx=x;b.lpz=z;b.wp=null;b.hunt=null;b.target=null;b.holdT=0;return}
- if(b.hall&&player.under){b.pos.set(b.hall[0],BY,b.hall[1]);b.group.position.copy(b.pos);b.group.userData.baseY=BY;b.group.visible=true;b.group.matrixWorldAutoUpdate=true;animateCharacter(b.group,dt,0,0,0,0,0,0)}
- else b.group.visible=false;
+function botRelease(b){const st=STATIONS[b.stn],x=st[0]+rand(-2.5,2.5),z=st[1]+4.4+rand(-1.5,1.5);b.pos.set(x,terrainH(x,z),z);b.group.position.copy(b.pos);b.group.userData.baseY=b.pos.y;b.group.visible=true;b.group.matrixWorldAutoUpdate=true;b.cpx=x;b.cpz=z;b.lpx=x;b.lpz=z;b.wp=null;b.hunt=null;b.target=null;b.holdT=0;b.hall=null}
+function botHoldStep(b,dt){ // waiting in a bunker hall: passive (no AI, no shooting). Hall bots walk to their teleport pad and vanish; the rest just appear at their station.
+ if(!b.hall){b.holdT-=dt;if(b.holdT<=0)botRelease(b);else b.group.visible=false;return}
+ b.startT-=dt;
+ if(!player.under&&b.startT<=0){botRelease(b);return} // nobody is watching the hall: skip the walk
+ b.group.visible=!!player.under;if(!player.under)return;
+ const cz=BUNKER.centers[myB],j=Math.floor(b.stn/5),tx=BUNKER.padXs[j],tz=cz+BUNKER.padRowZ;
+ b.pos.y=BY;b.group.matrixWorldAutoUpdate=true;if(b.group.userData.lowLod)setBotLOD(b.group,false);
+ let moving=0;
+ if(b.startT<=0){
+  const dx=tx-b.hall[0],dz=tz-b.hall[1],d=Math.hypot(dx,dz);
+  b.walkT=(b.walkT||0)+dt;
+  if(d<1.2||b.walkT>45){botRelease(b);return} // arrived (or stuck for too long): teleport
+  const sp=5.2,nx=b.hall[0]+dx/d*sp*dt,nz=b.hall[1]+dz/d*sp*dt,tmp=botHoldTmp.set(nx,BY,nz);bunkerCollide(tmp,.6);
+  b.hall[0]=tmp.x;b.hall[1]=tmp.z;moving=1;
+  const ty=Math.atan2(-dx,-dz),dy=Math.atan2(Math.sin(ty-b.group.rotation.y),Math.cos(ty-b.group.rotation.y));b.group.rotation.y+=dy*Math.min(1,dt*10);
+  b.group.userData.rig.phase+=dt*9;
+ }
+ b.pos.set(b.hall[0],BY,b.hall[1]);b.group.position.copy(b.pos);b.group.userData.baseY=BY;
+ animateCharacter(b.group,dt,moving,0,0,0,0,0);
 }
+const botHoldTmp=new THREE.Vector3();
 function updateBots(dt){
  botTrackVel(player,dt);for(const o of bots)if(o.alive)botTrackVel(o,dt);
  const zx=zone.x||0,zz=zone.z||0,zr=zone.radius;
@@ -2017,8 +2033,8 @@ function beginIntro(){
  else{
   setMyBunker(Math.floor(Math.random()*5));const l=DZT.bunkerSpawn(Math.random);sp=[l[0],BUNKER.centers[myB]+l[1]];
   if(!MP.active){ // 100 bots: 20 per bunker, each waits in its hall for a few seconds, then teleports to its own station
-   bots.forEach((b,i)=>{b.bk=i%5;b.stn=Math.floor(Math.random()*5)*5+b.bk;b.holdT=rand(4,32);b.hall=null;
-    if(b.bk===myB){const q=DZT.bunkerSpawn(Math.random);b.hall=[q[0],BUNKER.centers[myB]+q[1]]}});
+   bots.forEach((b,i)=>{b.bk=i%5;b.stn=Math.floor(Math.random()*5)*5+b.bk;b.holdT=rand(4,32);b.hall=null;b.walkT=0;
+    if(b.bk===myB){const q=DZT.bunkerSpawn(Math.random);b.hall=[q[0],BUNKER.centers[myB]+q[1]];b.startT=rand(.5,9);b.holdT=1e9}});
   }
  }
  player.pos.set(sp[0],BY,sp[1]);player.group.position.copy(player.pos);player.group.userData.baseY=BY;setUnder(true);
