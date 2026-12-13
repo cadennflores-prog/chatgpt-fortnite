@@ -148,36 +148,11 @@ function pointClear(x,z,margin=7){return Math.hypot(x,z)>margin&&!obstacles.some
 const HUT_SITES=[[-38,-35],[43,31],[-57,48],[61,-49],[-8,-78],[72,67]].map(([x,z])=>[x*MAP_SCALE,z*MAP_SCALE]);
 for(const [hx,hz] of HUT_SITES)obstacles.push({x:hx,z:hz,r:5.2}); // reserve hut footprints before trees/rocks are placed
 
-// ======================= CITY POI: "Central City" in the middle of the island, joined to every hut by roads =======================
+// (The "Central City" was removed: the middle of the island is open ground again.)
 // Layout is pure data (lots, roads, car spots, obstacle circles) so trees, loot and the minimap all agree with it. Meshes are built further down.
 const roads=[]; // {ax,az,bx,bz,w,kind}: kind 's' = city street (asphalt), 'd' = dirt road out to a hut
 function addRoad(ax,az,bx,bz,w,kind){roads.push({ax,az,bx,bz,w,kind})}
 function nearRoad(x,z,extra=2){for(let i=0;i<roads.length;i++){const r=roads[i],dx=r.bx-r.ax,dz=r.bz-r.az,l2=dx*dx+dz*dz;let t=l2?((x-r.ax)*dx+(z-r.az)*dz)/l2:0;t=t<0?0:t>1?1:t;if(Math.hypot(x-(r.ax+dx*t),z-(r.az+dz*t))<r.w/2+extra)return true}return false}
-const CITY_PITCH=18,CITY_STREETS=[-27,-9,9,27],CITY_EXT=52,cityRng=mulberry32(4242);
-const CITY_LOTS=[]; // {x,z,h,c}
-for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
- if(Math.abs(i)+Math.abs(j)>3||(i===0&&j===0))continue; // rounded corners; the middle block is the plaza
- const d=Math.abs(i)+Math.abs(j),r=cityRng(),h=d<=1?(r<.4?32:20):d===2?(r<.5?20:14):(r<.5?14:9);
- CITY_LOTS.push({x:i*CITY_PITCH,z:j*CITY_PITCH,h,c:Math.floor(cityRng()*3)});
-}
-for(const L of CITY_LOTS)for(const [ox,oz] of [[-2.4,-2.4],[2.4,-2.4],[-2.4,2.4],[2.4,2.4]])obstacles.push({x:L.x+ox,z:L.z+oz,r:3.5}); // 4 circles cover a 10x10 building
-for(const s of CITY_STREETS){addRoad(s,-CITY_EXT,s,CITY_EXT,8,'s');addRoad(-CITY_EXT,s,CITY_EXT,s,8,'s')}
-// every hut gets a dirt road from the nearest city street end
-const CITY_GATES=[];for(const s of CITY_STREETS)for(const e of [-CITY_EXT,CITY_EXT]){CITY_GATES.push([s,e]);CITY_GATES.push([e,s])}
-for(const [hx,hz] of HUT_SITES){
- let best=CITY_GATES[0],bd=1e9;for(const g of CITY_GATES){const d=Math.hypot(g[0]-hx,g[1]-hz);if(d<bd){bd=d;best=g}}
- const dx=hx-best[0],dz=hz-best[1],l=Math.hypot(dx,dz);addRoad(best[0],best[1],hx-dx/l*6.4,hz-dz/l*6.4,5,'d');
-}
-// parked cars on the streets (they block movement like the buildings do)
-const CITY_CARS=[];
-for(let n=0,tries=0;n<16&&tries<400;tries++){
- const s=CITY_STREETS[Math.floor(cityRng()*4)],along=(cityRng()*2-1)*40,side=(cityRng()<.5?-1:1)*1.9,vertical=cityRng()<.5;
- const x=vertical?s+side:along,z=vertical?along:s+side;
- if(CITY_CARS.some(c=>Math.hypot(c.x-x,c.z-z)<7)||Math.hypot(x,z)<10)continue;
- if(!CITY_LOTS.length||Math.abs(x)+Math.abs(z)>62)continue;
- CITY_CARS.push({x,z,rot:vertical?0:Math.PI/2,c:Math.floor(cityRng()*3)});n++;
-}
-for(const c of CITY_CARS){const ax=c.rot===0?0:1.1,az=c.rot===0?1.1:0;obstacles.push({x:c.x+ax,z:c.z+az,r:1.4});obstacles.push({x:c.x-ax,z:c.z-az,r:1.4})}
 for(let i=0;i<138;i++){let x,z;do{x=rand(-SCENERY_LIMIT,SCENERY_LIMIT);z=rand(-SCENERY_LIMIT,SCENERY_LIMIT)}while(!pointClear(x,z,19)||Math.hypot(x,z)>PLAYABLE_EDGE-8);if(Math.random()<.72)addTree(x,z,rand(.72,1.3));else addRock(x,z,rand(.7,1.35));}
 // Repeated static hut parts are instanced across nearby map chunks. This keeps
 // the same geometry/material detail while avoiding dozens of separate Mesh draws.
@@ -215,41 +190,6 @@ for(const part of Object.values(hutParts)){
  if(part.matrices.length)addChunkedInstances(part.geometry,part.material,part.matrices,part.detail);
 }
 
-// ---- city meshes ----
-const cityMats=[];
-function buildCity(){
- // window texture: wall colour with a window in the middle of each tile; emissive copy glows at night
- const mk=(wall,win)=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.fillStyle=wall;x.fillRect(0,0,64,64);x.fillStyle=win;x.fillRect(14,20,36,34);if(win!=='#000'){x.fillStyle='#000';x.fillRect(31,20,2,34)}const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;return t};
- const winTex=mk('#e4e7ea','#3f586b'),glowTex=mk('#000','#ffcf80');
- const wallMats=[0xc9ced4,0xdcc9a3,0xa9bccd].map(col=>{const m=new THREE.MeshLambertMaterial({color:col,map:winTex,emissiveMap:glowTex,emissive:0xffffff,emissiveIntensity:0});cityMats.push(m);return m});
- const geos=new Map(),lists=new Map();
- const geo=h=>{let g=geos.get(h);if(g)return g;g=new THREE.BoxGeometry(10,h,10);const uv=g.attributes.uv;
-  for(let i=0;i<uv.count;i++){const f=Math.floor(i/4);if(f===2||f===3)uv.setXY(i,.04,.04);else uv.setXY(i,uv.getX(i)*2,uv.getY(i)*h/5)} // sides tile the windows, roof/floor use a plain pixel
-  geos.set(h,g);return g};
- for(const L of CITY_LOTS){const key=L.h+'|'+L.c;if(!lists.has(key))lists.set(key,[]);dummy.position.set(L.x,L.h/2,L.z);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();lists.get(key).push(dummy.matrix.clone())}
- for(const [key,ms] of lists){const [h,c]=key.split('|').map(Number);addChunkedInstances(geo(h),wallMats[c],ms,false)}
- // rooftop units, sidewalks, plaza
- const roofM=[],padM=[];
- for(const L of CITY_LOTS){dummy.position.set(L.x+2.2,L.h+.6,L.z-2);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();roofM.push(dummy.matrix.clone());
-  dummy.position.set(L.x,.04,L.z);dummy.scale.set(1,1,1);dummy.updateMatrix();padM.push(dummy.matrix.clone())}
- addChunkedInstances(new THREE.BoxGeometry(2.4,1.2,2.4),new THREE.MeshLambertMaterial({color:0x59616a}),roofM,true);
- const polyMat=(c,f)=>{const m=new THREE.MeshLambertMaterial({color:c,polygonOffset:true,polygonOffsetFactor:f,polygonOffsetUnits:f});return m};
- addChunkedInstances(new THREE.BoxGeometry(12,.16,12),polyMat(0x9aa1a8,-3),padM,false,true);
- const plaza=new THREE.Mesh(new THREE.CylinderGeometry(9,9,.2,32),polyMat(0xb9b2a1,-4));plaza.position.set(0,.05,0);plaza.receiveShadow=true;chunkRoot(0,0,false).add(plaza);
- const pool=new THREE.Mesh(new THREE.CylinderGeometry(3.2,3.2,.26,24),new THREE.MeshStandardMaterial({color:0x5aa9c9,roughness:.2,metalness:.3,polygonOffset:true,polygonOffsetFactor:-5,polygonOffsetUnits:-5}));pool.position.set(0,.05,0);chunkRoot(0,0,false).add(pool);
- // roads: split into short pieces so the chunk system can cull them
- const strip=new THREE.BoxGeometry(1,.1,1),street=[],dirt=[];
- for(const r of roads){const dx=r.bx-r.ax,dz=r.bz-r.az,len=Math.hypot(dx,dz),n=Math.max(1,Math.ceil(len/14)),yaw=Math.atan2(dx,dz);
-  for(let i=0;i<n;i++){const t=(i+.5)/n;dummy.position.set(r.ax+dx*t,.02,r.az+dz*t);dummy.rotation.set(0,yaw,0);dummy.scale.set(r.w,1,len/n+.4);dummy.updateMatrix();(r.kind==='s'?street:dirt).push(dummy.matrix.clone())}}
- addChunkedInstances(strip,polyMat(0x2f353b,-1),street,false,true);addChunkedInstances(strip,polyMat(0x8a7a5c,-1),dirt,false,true);
- // parked cars
- const bodies=[[],[],[]],cabins=[];
- for(const c of CITY_CARS){dummy.position.set(c.x,.65,c.z);dummy.rotation.set(0,c.rot,0);dummy.scale.set(1,1,1);dummy.updateMatrix();bodies[c.c].push(dummy.matrix.clone());
-  const cz=c.rot===0?-.2:0,cx=c.rot===0?0:-.2;dummy.position.set(c.x+cx,1.35,c.z+cz);dummy.updateMatrix();cabins.push(dummy.matrix.clone())}
- const bodyGeo=new THREE.BoxGeometry(2,.9,4.2);[0xb3343c,0x2f5fa8,0xe8ecef].forEach((col,i)=>addChunkedInstances(bodyGeo,new THREE.MeshLambertMaterial({color:col}),bodies[i],false));
- addChunkedInstances(new THREE.BoxGeometry(1.7,.7,2.2),new THREE.MeshLambertMaterial({color:0x1c2a36}),cabins,true);
-}
-buildCity();
 addSceneryInstances();
 function addEnhancedGroundDetails(){
  const bladeGeoA=new THREE.ConeGeometry(.075,.42,3),bladeGeoB=new THREE.ConeGeometry(.06,.31,3);
@@ -483,8 +423,7 @@ const bulletDummy=new THREE.Object3D(),bulletPlayerColor=new THREE.Color(0xffef7
 const pickupGeo=new THREE.BoxGeometry(.85,.85,.85),pickupBandGeo=new THREE.BoxGeometry(.92,.16,.92);
 const pickupMats={health:new THREE.MeshStandardMaterial({color:0x35e884,emissive:0x0d6b35,emissiveIntensity:.35,roughness:.45}),shield:new THREE.MeshStandardMaterial({color:0x45c9ff,emissive:0x064e78,emissiveIntensity:.4,roughness:.4}),ammo:new THREE.MeshStandardMaterial({color:0xffd451,emissive:0x795000,emissiveIntensity:.3,roughness:.45}),band:new THREE.MeshBasicMaterial({color:0xeafaff})};
 function makePickup(type,x,z){const group=new THREE.Group();group.position.set(x,.75,z);const box=new THREE.Mesh(pickupGeo,pickupMats[type]);group.add(box);const band=new THREE.Mesh(pickupBandGeo,pickupMats.band);band.position.y=.03;group.add(band);scene.add(group);pickups.push({group,type,x,z,taken:false});}
-for(let i=0;i<50;i++){let x,z;if(i<12){do{x=rand(-40,40);z=rand(-40,40)}while(obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+1.3)||Math.hypot(x,z)<4)} // the first 12 pickups are city loot
- else do{x=rand(-PLAYABLE_EDGE*.83,PLAYABLE_EDGE*.83);z=rand(-PLAYABLE_EDGE*.83,PLAYABLE_EDGE*.83)}while(!pointClear(x,z,9)||Math.hypot(x,z)>PLAYABLE_EDGE-12);makePickup(['health','shield','ammo'][Math.floor(Math.random()*3)],x,z)}
+for(let i=0;i<50;i++){let x,z;do{x=rand(-PLAYABLE_EDGE*.83,PLAYABLE_EDGE*.83);z=rand(-PLAYABLE_EDGE*.83,PLAYABLE_EDGE*.83)}while(!pointClear(x,z,9)||Math.hypot(x,z)>PLAYABLE_EDGE-12);makePickup(['health','shield','ammo'][Math.floor(Math.random()*3)],x,z)}
 Math.random=realRandom; // world generation done: back to real randomness for bots and combat
 function chunkIsNear(cx,cz,playerChunkX,playerChunkZ){return Math.abs(cx-playerChunkX)<=chunkDistance&&Math.abs(cz-playerChunkZ)<=chunkDistance}
 let chunkCullTimer=0;
@@ -924,10 +863,7 @@ function updateZone(dt){if(MP.active){setZoneRadius(MP.zr);return}zone.elapsed+=
 const cameraForwardFlatScratch=new THREE.Vector3(),cameraDesiredScratch=new THREE.Vector3(),cameraTargetScratch=new THREE.Vector3();
 function updateCamera(dt){if(firstPersonUpdate(dt))return;const forward=cameraForwardFlatScratch.set(Math.sin(camYaw),0,-Math.cos(camYaw));const desired=cameraDesiredScratch.copy(player.pos).addScaledVector(forward,-8.5);desired.y+=3.9;camera.position.lerp(desired,1-Math.exp(-dt*7));const target=cameraTargetScratch.copy(player.pos);target.y+=1.55;target.addScaledVector(cameraForward(),12);camera.lookAt(target);}
 function updateHUD(){hud.hp.textContent=Math.max(0,Math.ceil(player.health));hud.shield.textContent=Math.max(0,Math.ceil(player.shield));hud.hpBar.style.width=THREE.MathUtils.clamp(player.health,0,100)+'%';hud.shieldBar.style.width=THREE.MathUtils.clamp(player.shield,0,100)+'%';hud.ammo.textContent=player.ammo;hud.kills.textContent=player.kills;let alive=1;for(const b of bots)if(b.alive)alive++;hud.remaining.textContent=MP.active?MP.aliveCount:alive;hud.zone.textContent=Math.hypot(player.pos.x,player.pos.z)>zone.radius?'⚠ OUTSIDE STORM':'SAFE ZONE';}
-function drawMinimapCity(c,scale){ // roads and city blocks
- c.lineCap='butt';for(const r of roads){c.strokeStyle=r.kind==='s'?'#2c3a46':'#5b5238';c.lineWidth=Math.max(1.5,r.w*scale*.8);c.beginPath();c.moveTo(152+r.ax*scale,152+r.az*scale);c.lineTo(152+r.bx*scale,152+r.bz*scale);c.stroke()}
- c.fillStyle='#8aa0b2';for(const L of CITY_LOTS)c.fillRect(152+(L.x-5)*scale,152+(L.z-5)*scale,10*scale,10*scale)}
-function drawMinimap(){const c=mctx,w=304,h=304,scale=MINIMAP_WORLD_SCALE;c.clearRect(0,0,w,h);c.fillStyle='#0b1e2b';c.fillRect(0,0,w,h);c.strokeStyle='#ffffff35';c.lineWidth=2;c.beginPath();c.arc(152,152,PLAYABLE_EDGE*scale,0,Math.PI*2);c.stroke();c.strokeStyle='#70e8ff';c.lineWidth=3;c.beginPath();c.arc(152,152,zone.radius*scale,0,Math.PI*2);c.stroke();drawMinimapCity(c,scale);c.fillStyle='#ff7777';for(const b of bots)if(b.alive){c.beginPath();c.arc(152+b.pos.x*scale,152+b.pos.z*scale,3.4,0,Math.PI*2);c.fill()}if(MP.active){c.fillStyle='#ff7777';for(const r of MP.players.values()){c.beginPath();c.arc(152+r.x*scale,152+r.z*scale,3.4,0,Math.PI*2);c.fill()}}c.fillStyle='#fff';c.beginPath();c.arc(152+player.pos.x*scale,152+player.pos.z*scale,5,0,Math.PI*2);c.fill();}
+function drawMinimap(){const c=mctx,w=304,h=304,scale=MINIMAP_WORLD_SCALE;c.clearRect(0,0,w,h);c.fillStyle='#0b1e2b';c.fillRect(0,0,w,h);c.strokeStyle='#ffffff35';c.lineWidth=2;c.beginPath();c.arc(152,152,PLAYABLE_EDGE*scale,0,Math.PI*2);c.stroke();c.strokeStyle='#70e8ff';c.lineWidth=3;c.beginPath();c.arc(152,152,zone.radius*scale,0,Math.PI*2);c.stroke();c.fillStyle='#ff7777';for(const b of bots)if(b.alive){c.beginPath();c.arc(152+b.pos.x*scale,152+b.pos.z*scale,3.4,0,Math.PI*2);c.fill()}if(MP.active){c.fillStyle='#ff7777';for(const r of MP.players.values()){c.beginPath();c.arc(152+r.x*scale,152+r.z*scale,3.4,0,Math.PI*2);c.fill()}}c.fillStyle='#fff';c.beginPath();c.arc(152+player.pos.x*scale,152+player.pos.z*scale,5,0,Math.PI*2);c.fill();}
 function endMatch(won,msg){const earned=shopAward(won),wx=warAward(won),rk=ranked&&!MP.active?rankedAward(won):(MP.ranked&&MP.rankRes?rankMpText(MP.rankRes):'');gameOver=true;started=false;document.body.classList.remove('mobile-playing');document.querySelector('#mobileControls').style.display='none';document.exitPointerLock?.();overlay.style.display='grid';document.querySelector('.eyebrow').textContent=won?'CHAMPION':'MATCH OVER';document.querySelector('h1').innerHTML=won?'VICTORY<br><span>ROYALE</span>':'GAME<br><span>OVER</span>';subtitle.innerHTML=(msg||(won?'You survived the drop and cleared the arena.':'The arena got the better of you this time.'))+'<br><b>Eliminations: '+player.kills+'</b><br><b>+'+earned+' coins</b> · total '+shop.coins+rk+wx;startBtn.textContent='PLAY AGAIN';startBtn.style.display='inline-block';rankedBtn.style.display='none';mpBtn.style.display='none';rankedMpBtn.style.display='none';mpName.style.display='none';mpLobby.style.display='none';shopBtn.style.display='none';warBtn.style.display='none';}
 
 // ======================= SKIN SHOP =======================
@@ -1209,8 +1145,7 @@ function updateDayNight(dt){
  const daylight=smooth01((phase-.16)/.14)*(1-smooth01((phase-.70)/.14));
  // Smoothly blend sky, fog, and ambient lighting so sunrise/sunset do not pop.
  scene.background.lerpColors(nightSky,daySky,daylight);
- for(const m of cityMats)m.emissiveIntensity=.85*(1-daylight); // city windows light up at night
- scene.fog.color.lerpColors(nightFog,dayFog,daylight);
+  scene.fog.color.lerpColors(nightFog,dayFog,daylight);
  hemisphere.color.lerpColors(nightHemisphere,dayHemisphere,daylight);
  hemisphere.groundColor.lerpColors(nightGroundLight,dayGroundLight,daylight);
  hemisphere.intensity=THREE.MathUtils.lerp(.52,2.15,daylight);
