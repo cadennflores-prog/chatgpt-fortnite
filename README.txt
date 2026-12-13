@@ -242,3 +242,15 @@ SOUND EFFECTS UPDATE
 - All sounds are synthesized with the Web Audio API, so no audio files are needed.
 - Other characters' sounds are panned left/right and get quieter and duller with distance (shots carry much farther than footsteps).
 - New SOUND EFFECTS VOLUME slider in Settings (saved in the browser). Audio starts on the first click / key press / tap, as browsers require.
+
+
+SMARTER BOTS UPDATE (redeploy server.js AND game.js together; index.html and style.css are unchanged)
+- Every bot now has a hidden SKILL (0.45 - 1.0). Skill sets its aim accuracy, reaction time, burst size and fire rate, so some bots are sloppy and some are sharp.
+- Better shooting: bots lead moving targets (they aim where you will be, not where you are), fire short 2-4 shot bursts instead of single shots, and their aim error shrinks with skill and grows with distance and with the target's speed.
+- Smarter movement: bots keep their own preferred fighting distance, change strafe direction unpredictably (and juke right after being hit), sprint to close distance, and retreat when hurt.
+- Whoever shoots a bot becomes its target for a few seconds, even if someone else is closer.
+- Solo mode only: bots check line of sight (no more shooting into trees; they flank around cover instead), get unstuck from trees and buildings, flee the storm toward the safe zone instead of dying in it, walk to waypoints inside the safe zone, and pick up health/shield pickups when hurt (so pickups can disappear before you get there).
+- Online bot matches (server.js): same aiming, bursts, skill, retreat and storm behaviour. The server has no scenery data, so those bots still walk through trees and shoot through them.
+- Bot bullets are slightly faster in solo mode (36 instead of 31 units/s, 2.3 s life) so leading works.
+- Tuning: in game.js see botInit() / updateBots() (skill range, preferred distance, burst size, fire delay); in server.js see botThink(). A lower skill range (for example 0.35 + rand * 0.35) makes bots easier.
+- Measured on the server with a scripted player: bots hit a standing player 73% of their aimed shots (was 47%) and a player zig-zagging at 8 units/s 46% (was 24%).

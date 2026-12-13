@@ -573,6 +573,7 @@ function onState(c, m, now) {
   }
   const d = Math.hypot(nx, nz);
   if (d > PLAYABLE_EDGE) { nx *= PLAYABLE_EDGE / d; nz *= PLAYABLE_EDGE / d; }
+  c.vx = clamp((c.vx || 0) + ((nx - c.x) / dt - (c.vx || 0)) * 0.5, -25, 25); c.vz = clamp((c.vz || 0) + ((nz - c.z) / dt - (c.vz || 0)) * 0.5, -25, 25); // velocity, so bots can lead their shots
   c.x = nx; c.z = nz;
   c.yaw = clamp(yaw, -50, 50);
   c.flags = (m.f | 0) & 3;
@@ -621,6 +622,7 @@ function onPickup(c, m) {
 
 function damage(m, v, amount, killer) {
   if (!v.alive) return;
+  if (v.isBot && killer && killer !== v) { v.attacker = killer; v.alertT = 5; v.strafeT = Math.min(v.strafeT || 1, 0.12); } // bots turn on whoever shot them
   let rest = amount;
   if (v.sh > 0) { const used = Math.min(v.sh, rest); v.sh -= used; rest -= used; }
   v.hp -= rest;
@@ -654,42 +656,78 @@ function segPointDist(px, py, pz, a, b) {
 
 // ---------- server-side bots (only exist when the lobby voted to fill with bots) ----------
 // Bots do not know about trees/huts (the server has no scenery); they simply walk the island and fight.
+function gauss() { return (Math.random() + Math.random() + Math.random() - 1.5) * 2; }
+function interceptTime(dx, dz, vx, vz, s) { // time for a bullet of speed s to meet a target moving at (vx, vz)
+  const a = vx * vx + vz * vz - s * s, b = 2 * (dx * vx + dz * vz), c = dx * dx + dz * dz, fallback = Math.sqrt(c) / s;
+  let t = fallback;
+  if (Math.abs(a) > 1e-4) {
+    const disc = b * b - 4 * a * c;
+    if (disc >= 0) { const q = Math.sqrt(disc), t1 = (-b - q) / (2 * a), t2 = (-b + q) / (2 * a); t = t1 > 0 && t2 > 0 ? Math.min(t1, t2) : Math.max(t1, t2); if (!(t > 0)) t = fallback; }
+  }
+  return Math.min(t, 2.2);
+}
+// Each bot has a skill (0.45-1.0): aim accuracy, reaction time, burst size and fire rate. Bots lead moving targets, shoot in bursts,
+// strafe unpredictably, retreat when hurt, flee the storm and turn on whoever shot them.
 function botThink(m, b, now, dt, zr) {
-  let tgt = null, best = 1e9;
-  const consider = o => { if (o === b || !o.alive) return; const d = Math.hypot(o.x - b.x, o.z - b.z); if (d < best) { best = d; tgt = o; } };
-  for (const c of m.players.values()) consider(c);
-  for (const o of m.bots.values()) consider(o);
-  if (best > 60) tgt = null;
-  let dx = 0, dz = 0, moving = false, sprint = false;
-  if (Math.hypot(b.x, b.z) > zr - 6) { dx = -b.x; dz = -b.z; moving = sprint = true; } // run back into the safe zone
+  if (b.skill === undefined) Object.assign(b, { skill: 0.45 + Math.random() * 0.55, pref: 14 + Math.random() * 16, burstLeft: 0, shotT: 0, shotIdx: 0, reactT: 0, vx: 0, vz: 0, tgt: null, tgtHold: 0, alertT: 0, attacker: null });
+  b.tgtHold -= dt; b.alertT -= dt;
+  if (!b.tgt || !b.tgt.alive || b.tgtHold <= 0) {
+    let t = null, bd = 60;
+    if (b.alertT > 0 && b.attacker && b.attacker.alive && Math.hypot(b.attacker.x - b.x, b.attacker.z - b.z) < 100) t = b.attacker;
+    else {
+      const consider = o => { if (o === b || !o.alive) return; const d = Math.hypot(o.x - b.x, o.z - b.z); if (d < bd) { bd = d; t = o; } };
+      for (const c of m.players.values()) consider(c);
+      for (const o of m.bots.values()) consider(o);
+    }
+    if (t !== b.tgt) { b.reactT = (0.25 + Math.random() * 0.4) * (1.45 - b.skill); b.burstLeft = 0; }
+    b.tgt = t; b.tgtHold = 0.9 + Math.random() * 0.8;
+  }
+  const tgt = b.tgt, best = tgt ? Math.hypot(tgt.x - b.x, tgt.z - b.z) : 1e9, hurt = b.hp + b.sh < 38;
+  let dx = 0, dz = 0, sprint = false;
+  if (Math.hypot(b.x, b.z) > zr - 6) { dx = -b.x; dz = -b.z; sprint = true; } // run back into the safe zone first
   else if (tgt) {
-    const fx = (tgt.x - b.x) / best, fz = (tgt.z - b.z) / best;
-    b.strafeT -= dt; if (b.strafeT <= 0) { b.strafe = Math.random() < 0.5 ? -1 : 1; b.strafeT = 1 + Math.random() * 2; }
-    moving = true;
-    if (best > 26) { dx = fx; dz = fz; sprint = best > 40; }
-    else if (best < 10) { dx = -fx; dz = -fz; }
-    else { dx = -fz * b.strafe; dz = fx * b.strafe; }
+    const fx = (tgt.x - b.x) / (best || 1), fz = (tgt.z - b.z) / (best || 1);
+    b.strafeT -= dt; if (b.strafeT <= 0) { b.strafe = -b.strafe || 1; b.strafeT = 0.7 + Math.random() * 1.5; }
+    if (hurt) { dx = -fx - fz * b.strafe * 0.6; dz = -fz + fx * b.strafe * 0.6; sprint = true; } // retreat while hurt
+    else {
+      if (best > b.pref + 7) { dx += fx; dz += fz; sprint = best > 40; } else if (best < b.pref - 6) { dx -= fx; dz -= fz; }
+      dx += -fz * b.strafe * 0.85; dz += fx * b.strafe * 0.85;
+    }
   } else {
     b.wt -= dt;
-    if (b.wt <= 0 || Math.hypot(b.wx - b.x, b.wz - b.z) < 3) { const a = Math.random() * Math.PI * 2, rr = Math.random() * Math.max(10, zr - 12); b.wx = Math.sin(a) * rr; b.wz = Math.cos(a) * rr; b.wt = 8 + Math.random() * 8; }
-    dx = b.wx - b.x; dz = b.wz - b.z; moving = true;
+    if (b.wt <= 0 || Math.hypot(b.wx - b.x, b.wz - b.z) < 3) { const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * Math.max(10, zr * 0.72); b.wx = Math.sin(a) * rr; b.wz = Math.cos(a) * rr; b.wt = 8 + Math.random() * 8; }
+    dx = b.wx - b.x; dz = b.wz - b.z;
   }
+  const l = Math.hypot(dx, dz), moving = l > 0.01, sp = sprint ? BOT_SPRINT : BOT_WALK;
   if (moving) {
-    const l = Math.hypot(dx, dz) || 1, sp = sprint ? BOT_SPRINT : BOT_WALK;
     b.x += dx / l * sp * dt; b.z += dz / l * sp * dt;
     const d = Math.hypot(b.x, b.z); if (d > PLAYABLE_EDGE) { b.x *= PLAYABLE_EDGE / d; b.z *= PLAYABLE_EDGE / d; }
-  }
+    b.vx = dx / l * sp; b.vz = dz / l * sp;
+  } else { b.vx = 0; b.vz = 0; }
   b.flags = (moving ? 1 : 0) | (moving && sprint ? 2 : 0);
   if (tgt) b.yaw = Math.atan2(-(tgt.x - b.x), -(tgt.z - b.z));
   else if (moving) b.yaw = Math.atan2(-dx, -dz);
-  if (!tgt || best > 48 || now < b.nextShot || now - m.t0 < SPAWN_PROTECT_MS) return;
-  b.nextShot = now + 450 + Math.random() * 550;
-  const oy = 1.4;
-  let sx = tgt.x - b.x, sy = 1.3 - oy, sz = tgt.z - b.z; const l = Math.hypot(sx, sy, sz) || 1, spread = 0.05 + best / 800;
-  sx = sx / l + (Math.random() - 0.5) * spread * 2; sy = sy / l + (Math.random() - 0.5) * spread; sz = sz / l + (Math.random() - 0.5) * spread * 2;
-  const l2 = Math.hypot(sx, sy, sz) || 1, d = [sx / l2, sy / l2, sz / l2], sid = ++b.seq;
+  if (b.reactT > 0) b.reactT -= dt;
+  if (!tgt || best > 52 || now - m.t0 < SPAWN_PROTECT_MS) { b.burstLeft = 0; return; }
+  if (b.burstLeft > 0) { b.shotT -= dt; if (b.shotT > 0) return; }
+  else {
+    if (b.reactT > 0 || now < b.nextShot) return;
+    b.burstLeft = 2 + (b.skill > 0.7 ? 1 : 0) + (Math.random() < 0.3 ? 1 : 0); b.shotIdx = 0;
+  }
+  b.burstLeft--; b.shotT = 0.11 + Math.random() * 0.04;
+  if (b.burstLeft <= 0) b.nextShot = now + (1100 + Math.random() * 900) * (1.25 - 0.5 * b.skill);
+  // aim where the target is going, with an error that grows with distance and shrinks with skill
+  const oy = 1.4, tvx = tgt.vx || 0, tvz = tgt.vz || 0, tv = Math.hypot(tvx, tvz);
+  const t = interceptTime(tgt.x - b.x, tgt.z - b.z, tvx, tvz, BULLET_SPEED), lead = 0.55 + 0.45 * b.skill;
+  const sigma = (0.075 - 0.055 * b.skill) * (1 + Math.min(1, tv / 12) * 0.35) * (moving ? 1.15 : 1) * (1 + b.shotIdx * 0.18);
+  b.shotIdx++;
+  let ax = tgt.x + tvx * t * lead, az = tgt.z + tvz * t * lead, ay = 1.25;
+  const hx = ax - b.x, hz = az - b.z, hl = Math.hypot(hx, hz) || 1, err = gauss() * sigma * hl;
+  ax += -hz / hl * err; az += hx / hl * err; ay += gauss() * sigma * hl * 0.5;
+  let sx = ax - b.x, sy = ay - oy, sz = az - b.z; const sl = Math.hypot(sx, sy, sz) || 1;
+  const d = [sx / sl, sy / sl, sz / sl], sid = ++b.seq;
   const o = [r2(b.x + d[0] * 1.2), oy, r2(b.z + d[2] * 1.2)];
-  if (tgt.isBot) { if (Math.random() < 0.25) damage(m, tgt, BOT_DAMAGE, b); } // bot vs bot: resolved instantly
+  if (tgt.isBot) { if (Math.random() < clamp(0.5 * b.skill - best / 170 + 0.1, 0.05, 0.5)) damage(m, tgt, BOT_DAMAGE, b); } // bot vs bot: resolved instantly
   else m.shots.set(b.id + ':' + sid, { t: now, o, d, used: false, dmg: BOT_DAMAGE, by: b.id, bot: true }); // human victim's client reports the hit
   broadcast(m, { t: 'shot', s: b.id, i: sid, o, d: d.map(v => Math.round(v * 1000) / 1000) });
 }
