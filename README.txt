@@ -299,3 +299,10 @@ WARPASS UPDATE (game.js, index.html and style.css only; server.js is unchanged)
 - After buying, every match earns War XP: 30 + 10 per elimination + 100 for a win, x1.5 in ranked matches (solo ranked or online ranked). The game-over screen shows the XP. XP is only earned once the pass is owned.
 - Each tier needs 100 XP (max tier 20 = 2000 XP). Rewards are claimed with CLAIM / CLAIM ALL: coins on most tiers (tiers 5, 15 pay 200; the others 60-90; see WAR_REWARDS), the skin "Golden Warden" on tier 10 and "Midnight Nova" on tier 20 (300 coins instead if you already own the skin).
 - Ownership, XP and claimed tiers are saved in this browser (localStorage) like coins and skins, so they are not cheat-proof. Edit WAR_COST_RP, WAR_XP_PER_TIER and WAR_REWARDS in game.js to change the pass.
+
+
+RANKED POINTS CHANGE (redeploy server.js AND game.js together)
+- Every ranked match now gives a flat +50 ranked points, win or lose, in both RANKED ONLINE (saved on the server) and RANKED VS BOTS (saved in the browser). The old placement-based +/- points no longer apply; points can no longer go down.
+- Change it in one place each: RANK_POINTS_PER_MATCH in server.js (online) and in game.js (vs bots).
+- With 50 points per match, the 1000 points needed for the WARPASS take 20 ranked matches.
+- Because quitting still gives the points, in a 2-player online ranked match two accounts could farm points by joining and leaving. If that matters, raise MIN_PLAYERS or only award points to players who stayed a while.

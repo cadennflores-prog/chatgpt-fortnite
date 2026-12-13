@@ -558,14 +558,14 @@ function updateLobby(S) {
 }
 
 // Ranked online: rank points (RP) live on the ACCOUNT on the server, so they cannot be edited in the browser.
-// Placement decides it: win +35, top quarter +15, top half +5, otherwise -10, plus +2 per elimination. Never below 0.
+// Every ranked match gives a flat RANK_POINTS_PER_MATCH points to each player, win or lose.
+const RANK_POINTS_PER_MATCH = 50;
 function awardRank(m, c, place) {
   if (!m.ranked || !c.user || c.ranked) return;
   const u = users.get(c.user); if (!u) return;
   c.ranked = true; // only once per match
-  const d = (place === 1 ? 35 : place <= Math.ceil(m.total * 0.25) ? 15 : place <= Math.ceil(m.total * 0.5) ? 5 : -10) + c.kills * 2;
-  const before = u.rp || 0; u.rp = Math.max(0, before + d); saveUsers();
-  send(c, { t: 'rank', rp: u.rp, d: u.rp - before, place, total: m.total, k: c.kills });
+  const before = u.rp || 0; u.rp = before + RANK_POINTS_PER_MATCH; saveUsers();
+  send(c, { t: 'rank', rp: u.rp, d: RANK_POINTS_PER_MATCH, place, total: m.total, k: c.kills });
   pushFriends(u.id);
 }
 

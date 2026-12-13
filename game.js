@@ -553,12 +553,13 @@ let rankRP=0;try{rankRP=Math.max(0,parseInt(localStorage.getItem('dropzoneRP')||
 function rankTier(rp){let t=RANK_TIERS[0];for(const x of RANK_TIERS)if(rp>=x[1])t=x;return t}
 function rankedLabel(){const t=rankTier(rankRP);return 'RANKED VS BOTS · '+t[0]+' · '+rankRP+' RP'}
 function rankedRefresh(){rankedBtn.textContent=rankedLabel()}
-function rankedAward(won){ // placement decides the points: win +35, top 5 +15, top 15 +5, top 30 0, worse -10; +2 per elimination
- let place=1;if(!won){place=1;for(const b of bots)if(b.alive)place++}
- const d=(place===1?35:place<=5?15:place<=15?5:place<=30?0:-10)+player.kills*2,before=rankTier(rankRP)[0];
- rankRP=Math.max(0,rankRP+d);try{localStorage.setItem('dropzoneRP',String(rankRP))}catch(e){}
- const t=rankTier(rankRP),moved=t[0]!==before?(d>=0?'<br><b style="color:'+t[2]+'">PROMOTED TO '+t[0]+'!</b>':'<br><b>Demoted to '+t[0]+'</b>'):'';
- return '<br><b>Ranked: place #'+place+' · '+(d>=0?'+':'')+d+' RP</b> · '+t[0]+' '+rankRP+' RP'+moved}
+const RANK_POINTS_PER_MATCH=50; // every ranked match gives a flat 50 ranked points (win or lose)
+function rankedAward(won){
+ let place=1;if(!won){for(const b of bots)if(b.alive)place++}
+ const d=RANK_POINTS_PER_MATCH,before=rankTier(rankRP)[0];
+ rankRP+=d;try{localStorage.setItem('dropzoneRP',String(rankRP))}catch(e){}
+ const t=rankTier(rankRP),moved=t[0]!==before?'<br><b style="color:'+t[2]+'">PROMOTED TO '+t[0]+'!</b>':'';
+ return '<br><b>Ranked: place #'+place+' · +'+d+' RP</b> · '+t[0]+' '+rankRP+' RP'+moved}
 function rankMpText(r){const t=rankTier(r.rp);return '<br><b>Ranked online: place #'+r.place+' of '+r.total+' · '+(r.d>=0?'+':'')+r.d+' RP</b> · '+t[0]+' '+r.rp+' RP'}
 function rankedMpRefresh(){const rp=SOC.rp|0,t=rankTier(rp);rankedMpBtn.textContent=SOC.user?'RANKED ONLINE · '+t[0]+' · '+rp+' RP':'RANKED ONLINE'}
 function startRanked(){ranked=true;startMatch()}
