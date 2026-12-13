@@ -57,27 +57,30 @@
   }
 
   // ---- the Ice Castle: a walled fortress in a snowy area a short walk from Frostgate, reached by an icy road ----
-  const CASTLE_HALF = 40; // half the side of the outer wall square
+  const CASTLE_HALF = 70; // half the side of the outer wall square
   const CASTLE = (() => {
     const fg = TOWNS.find(t => t.name === 'Frostgate') || TOWNS[0];
-    const lim = 106 * MAP_SCALE * 0.9, a0 = Math.atan2(fg.z, fg.x);
-    const dryLine = (x, z) => { for (let t = 0; t <= 1.001; t += 0.05) { const px = fg.x + (x - fg.x) * t, pz = fg.z + (z - fg.z) * t; if (LAKES.some(l => Math.hypot(l.x - px, l.z - pz) < l.r * 1.1 + 16)) return false; } return true; };
-    for (let da = 0; da <= Math.PI; da += 0.1) for (const sg of [1, -1]) for (const dist of [270, 240, 300, 210]) {
-      const a = a0 + sg * da, x = fg.x + Math.cos(a) * dist, z = fg.z + Math.sin(a) * dist;
-      if (Math.hypot(x, z) > lim) continue;
-      if (HUT_SITES.some(s => Math.hypot(s[0] - x, s[1] - z) < 80)) continue;
-      if (TOWNS.some(t => t !== fg && Math.hypot(t.x - x, t.z - z) < 170)) continue;
-      if (LAKES.some(l => Math.hypot(l.x - x, l.z - z) < l.r * 1.5 + 80)) continue;
-      if (!dryLine(x, z)) continue;
-      const dx = fg.x - x, dz = fg.z - z, gate = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
-      return { name: 'Ice Castle', x, z, r: 95, half: CASTLE_HALF, gate, from: { x: fg.x, z: fg.z } };
-    }
+    const lim = 106 * MAP_SCALE - 115, a0 = Math.atan2(fg.z, fg.x);
+    const dryLine = (x, z) => { for (let t = 0; t <= 1.001; t += 0.05) { const px = fg.x + (x - fg.x) * t, pz = fg.z + (z - fg.z) * t; if (LAKES.some(l => Math.hypot(l.x - px, l.z - pz) < l.r * 1.1 + 20)) return false; } return true; };
+    // try strict spacing first, then relax it a little until a spot is found
+    for (const [hutD, lakeX, townD] of [[0, 130, 230], [0, 100, 200], [0, 75, 170], [0, 55, 150]])
+      for (const dist of [280, 310, 340, 380, 420]) for (let da = 0; da <= Math.PI; da += 0.06) for (const sg of [1, -1]) {
+        const a = a0 + sg * da, x = fg.x + Math.cos(a) * dist, z = fg.z + Math.sin(a) * dist;
+        if (Math.hypot(x, z) > lim) continue;
+        if (HUT_SITES.some(s => Math.hypot(s[0] - x, s[1] - z) < hutD)) continue;
+        if (TOWNS.some(t => t !== fg && Math.hypot(t.x - x, t.z - z) < townD)) continue;
+        if (LAKES.some(l => Math.hypot(l.x - x, l.z - z) < l.r * 1.5 + lakeX)) continue;
+        if (!dryLine(x, z)) continue;
+        const dx = fg.x - x, dz = fg.z - z, gate = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
+        return { name: 'Ice Castle', x, z, r: 150, half: CASTLE_HALF, gate, from: { x: fg.x, z: fg.z } };
+      }
     return null;
   })();
+  if (CASTLE) for (let i = HUT_SITES.length - 1; i >= 0; i--) if (Math.hypot(HUT_SITES[i][0] - CASTLE.x, HUT_SITES[i][1] - CASTLE.z) < 135) HUT_SITES.splice(i, 1); // huts that would stand inside the castle grounds are dropped
   // 0..1: how snowy the ground is (around the castle, and lightly around Frostgate)
   function ice(x, z) {
     let k = 0;
-    if (CASTLE) { const d = Math.hypot(x - CASTLE.x, z - CASTLE.z); if (d < 170) { const u = Math.min(1, Math.max(0, (170 - d) / 70)); k = u * u * (3 - 2 * u); } }
+    if (CASTLE) { const d = Math.hypot(x - CASTLE.x, z - CASTLE.z); if (d < 270) { const u = Math.min(1, Math.max(0, (270 - d) / 110)); k = u * u * (3 - 2 * u); } }
     const f = TOWNS.find(t => t.name === 'Frostgate');
     if (f) { const d = Math.hypot(x - f.x, z - f.z); if (d < 110) { const u = (110 - d) / 55, w = Math.min(1, u); k = Math.max(k, w * w * (3 - 2 * w) * 0.55); } }
     return k;
@@ -94,7 +97,7 @@
       }
   }
   for (const t of TOWNS) addPad(t.x, t.z, 24, 28);
-  if (CASTLE) addPad(CASTLE.x, CASTLE.z, 62, 42, 3.5); // raised plateau under the castle
+  if (CASTLE) addPad(CASTLE.x, CASTLE.z, 112, 50, 3.5); // raised plateau under the castle
   for (const s of HUT_SITES) addPad(s[0], s[1], 12, 15);
 
   function H(x, z) {

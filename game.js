@@ -181,10 +181,12 @@ function addSceneryInstances(){
 }
 // pointClear is called thousands of times while the island is generated, so obstacles are looked up through a small spatial grid
 // (instead of scanning every obstacle) to keep loading fast on big maps. Obstacle radii are all far below the 16-unit cell size.
+let castleKeepOut=true; // switched off once the world scenery is placed, so loot can go inside the castle
 const clearGrid=new Map();let clearIndexed=0;
 function pointClear(x,z,margin=7){
  if(Math.hypot(x,z)<=margin)return false;
  if(terrainH(x,z)<WATER_Y+.25)return false; // lakes
+ if(castleKeepOut&&CASTLE&&Math.hypot(x-CASTLE.x,z-CASTLE.z)<CASTLE.half+30)return false; // no trees or rocks inside the castle grounds
  while(clearIndexed<obstacles.length){const o=obstacles[clearIndexed++],k=Math.floor(o.x/16)*100003+Math.floor(o.z/16);let a=clearGrid.get(k);if(!a)clearGrid.set(k,a=[]);a.push(o)}
  const cx=Math.floor(x/16),cz=Math.floor(z/16);
  for(let ix=-1;ix<=1;ix++)for(let iz=-1;iz<=1;iz++){const a=clearGrid.get((cx+ix)*100003+cz+iz);if(a)for(let i=0;i<a.length;i++){const o=a[i];if(Math.hypot(x-o.x,z-o.z)<o.r+3)return false}}
@@ -196,37 +198,51 @@ for(const [hx,hz] of HUT_SITES)obstacles.push({x:hx,z:hz,r:5.2}); // reserve hut
 const towerSpots=DZT.TOWNS.map(t=>{for(let k=0;k<14;k++){const a=k*.45+.7,x=t.x+Math.cos(a)*17,z=t.z+Math.sin(a)*17;if(HUT_SITES.every(q=>Math.hypot(q[0]-x,q[1]-z)>10))return[x,z]}return[t.x+17,t.z]});
 for(const [tx,tz] of towerSpots)obstacles.push({x:tx,z:tz,r:2.7});
 // ---------- the Ice Castle: outer walls with a gate, four corner towers, a keep with a tall spire. Reached by the icy road from Frostgate ----------
-const castleMats={ice:new THREE.MeshStandardMaterial({color:0xa9d8f0,roughness:.22,metalness:.15,emissive:0x1d4f73,emissiveIntensity:.35}),dark:new THREE.MeshStandardMaterial({color:0x7db4d6,roughness:.3,metalness:.12,emissive:0x153f60,emissiveIntensity:.3}),roof:new THREE.MeshStandardMaterial({color:0xe2f6ff,roughness:.2,metalness:.1,emissive:0x3f86b8,emissiveIntensity:.45}),door:mat(0x16324a)};
+const castleMats={ice:new THREE.MeshStandardMaterial({color:0xa9d8f0,roughness:.22,metalness:.15,emissive:0x1d4f73,emissiveIntensity:.35}),dark:new THREE.MeshStandardMaterial({color:0x7db4d6,roughness:.3,metalness:.12,emissive:0x153f60,emissiveIntensity:.3}),roof:new THREE.MeshStandardMaterial({color:0xe2f6ff,roughness:.2,metalness:.1,emissive:0x3f86b8,emissiveIntensity:.45}),floor:new THREE.MeshStandardMaterial({color:0xc9e6f5,roughness:.3,metalness:.1,emissive:0x14374f,emissiveIntensity:.25}),glow:new THREE.MeshStandardMaterial({color:0x8fe3ff,roughness:.2,emissive:0x49c7ff,emissiveIntensity:1}),door:mat(0x16324a)};
+const KEEP_HALF=25,KEEP_H=26; // the keep is hollow: walk in through its door
 if(CASTLE){
  const cx=CASTLE.x,cz=CASTLE.z,W=CASTLE.half,gy=terrainH(cx,cz),[gnx,gnz]=CASTLE.gate;
- const unitBox=new THREE.BoxGeometry(1,1,1),unitCyl=new THREE.CylinderGeometry(1,1,1,12),unitCone=new THREE.ConeGeometry(1,1,10);
- const L={boxIce:[],boxDark:[],boxDoor:[],cylIce:[],cylDark:[],coneRoof:[]};
+ const unitBox=new THREE.BoxGeometry(1,1,1),unitCyl=new THREE.CylinderGeometry(1,1,1,14),unitCone=new THREE.ConeGeometry(1,1,12);
+ const L={boxIce:[],boxDark:[],boxFloor:[],cylIce:[],cylDark:[],cylGlow:[],coneRoof:[]};
  const put=(arr,x,y0,z,sx,sy,sz,ry=0)=>{dummy.position.set(x,y0+sy/2,z);dummy.rotation.set(0,ry,0);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();arr.push(dummy.matrix.clone())};
  const ob=(x,z,r)=>obstacles.push({x,z,r});
+ const WALL_H=12,WALL_T=4,GAP=8;
+ put(L.boxFloor,cx,gy-.06,cz,2*W,.18,2*W); // paved courtyard
  for(const [nx,nz] of [[0,1],[0,-1],[1,0],[-1,0]]){
   const tx=-nz,tz=nx,isGate=nx===gnx&&nz===gnz,ry=tx!==0?0:Math.PI/2;
-  const segs=isGate?[[-W,-6.8],[6.8,W]]:[[-W,W]];
-  for(const [u0,u1] of segs){
-   const mid=(u0+u1)/2,px=cx+nx*W+tx*mid,pz=cz+nz*W+tz*mid;
-   put(L.boxIce,px,gy,pz,u1-u0,9,3.2,ry);
-   for(let u=u0+2.5;u<=u1-1.5;u+=5)put(L.boxDark,cx+nx*W+tx*u,gy+9,cz+nz*W+tz*u,2.4,1.8,3.6,ry);
-   for(let u=u0;u<=u1;u+=3)ob(cx+nx*W+tx*u,cz+nz*W+tz*u,2.3);
+  // ---- outer wall (with a gate) + battlements + a tower halfway along each wall ----
+  for(const [u0,u1] of (isGate?[[-W,-GAP],[GAP,W]]:[[-W,W]])){
+   const mid=(u0+u1)/2;put(L.boxIce,cx+nx*W+tx*mid,gy,cz+nz*W+tz*mid,u1-u0,WALL_H,WALL_T,ry);
+   for(let u=u0+3;u<=u1-2;u+=5)put(L.boxDark,cx+nx*W+tx*u,gy+WALL_H,cz+nz*W+tz*u,2.6,2.2,WALL_T+.6,ry);
+   for(let u=u0;u<=u1;u+=3.4)ob(cx+nx*W+tx*u,cz+nz*W+tz*u,2.7);
   }
-  if(isGate){ // gate: two pillars and a lintel
-   for(const u of [-7.6,7.6]){put(L.boxIce,cx+nx*W+tx*u,gy,cz+nz*W+tz*u,3.4,15,4,ry);ob(cx+nx*W+tx*u,cz+nz*W+tz*u,2.4)}
-   put(L.boxIce,cx+nx*W,gy+11.5,cz+nz*W,17.2,3.5,4,ry);
+  for(const u of [-W/2,W/2]){const x=cx+nx*W+tx*u,z=cz+nz*W+tz*u;put(L.cylIce,x,gy,z,4.5,20,4.5);put(L.coneRoof,x,gy+20,z,5.6,8,5.6);ob(x,z,5)}
+  if(isGate){for(const u of [-GAP-1.8,GAP+1.8]){const x=cx+nx*W+tx*u,z=cz+nz*W+tz*u;put(L.boxIce,x,gy,z,3.6,18,4.8,ry);ob(x,z,2.6)}
+   put(L.boxIce,cx+nx*W,gy+13.5,cz+nz*W,2*GAP+7.2,4.5,4.8,ry)}
+  // ---- keep wall (hollow: a wide door on the gate side) ----
+  const K=KEEP_HALF,kT=3.4;
+  for(const [u0,u1] of (isGate?[[-K,-6.5],[6.5,K]]:[[-K,K]])){
+   const mid=(u0+u1)/2;put(L.boxIce,cx+nx*K+tx*mid,gy,cz+nz*K+tz*mid,u1-u0,KEEP_H,kT,ry);
+   for(let u=u0;u<=u1;u+=3.2)ob(cx+nx*K+tx*u,cz+nz*K+tz*u,2.6);
   }
+  if(isGate)put(L.boxIce,cx+nx*K,gy+10.5,cz+nz*K,13,KEEP_H-10.5,kT,ry); // wall above the door
  }
  for(const sx of [-1,1])for(const sz of [-1,1]){
   const x=cx+sx*W,z=cz+sz*W;
-  put(L.cylIce,x,gy,z,5.5,22,5.5);put(L.cylDark,x,gy+22,z,6.5,2,6.5);put(L.coneRoof,x,gy+24,z,6.9,10,6.9);ob(x,z,6);
-  const tx2=cx+sx*14,tz2=cz+sz*14; // keep turrets
-  put(L.cylIce,tx2,gy,tz2,4,28,4);put(L.coneRoof,tx2,gy+28,tz2,5.2,9,5.2);ob(tx2,tz2,4.8);
+  put(L.cylIce,x,gy,z,8,34,8);put(L.cylDark,x,gy+34,z,9.2,2.4,9.2);put(L.coneRoof,x,gy+36.4,z,9.8,14,9.8);ob(x,z,9);
+  const kx=cx+sx*KEEP_HALF,kz=cz+sz*KEEP_HALF; // keep corner turrets
+  put(L.cylIce,kx,gy,kz,6.5,38,6.5);put(L.coneRoof,kx,gy+38,kz,7.8,13,7.8);ob(kx,kz,6.8);
  }
- put(L.boxIce,cx,gy,cz,28,20,28);put(L.cylIce,cx,gy+20,cz,6.5,36,6.5);put(L.cylDark,cx,gy+56,cz,7.8,2,7.8);put(L.coneRoof,cx,gy+58,cz,8.6,22,8.6);
- put(L.boxDoor,cx+gnx*14.2,gy,cz+gnz*14.2,6,9,.8,gnx!==0?Math.PI/2:0);
- for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)ob(cx+i*9.5,cz+j*9.5,6.8);
- const geos={boxIce:[unitBox,castleMats.ice],boxDark:[unitBox,castleMats.dark],boxDoor:[unitBox,castleMats.door],cylIce:[unitCyl,castleMats.ice],cylDark:[unitCyl,castleMats.dark],coneRoof:[unitCone,castleMats.roof]};
+ // roof + tall central spire
+ put(L.boxDark,cx,gy+KEEP_H,cz,2*KEEP_HALF+4,2,2*KEEP_HALF+4);
+ put(L.cylIce,cx,gy+KEEP_H+2,cz,9,34,9);put(L.cylDark,cx,gy+KEEP_H+36,cz,10.6,2.4,10.6);put(L.coneRoof,cx,gy+KEEP_H+38.4,cz,11,30,11);
+ // interior: floor, glowing pillars and a frozen throne facing the door
+ put(L.boxFloor,cx,gy-.04,cz,2*KEEP_HALF-3.4,.2,2*KEEP_HALF-3.4);
+ for(const sx of [-1,1])for(const sz of [-1,1]){const x=cx+sx*10,z=cz+sz*10;put(L.cylGlow,x,gy,z,1.7,KEEP_H,1.7);ob(x,z,2.2)}
+ {const ry=gnx!==0?Math.PI/2:0,bx=cx-gnx*(KEEP_HALF-6),bz=cz-gnz*(KEEP_HALF-6);
+  put(L.boxDark,bx,gy,bz,12,1,6,ry);put(L.boxDark,bx-gnx*.5,gy+1,bz-gnz*.5,8,1.2,4,ry);
+  put(L.boxIce,bx-gnx*2,gy+2.2,bz-gnz*2,3.6,1.4,2.6,ry);put(L.boxIce,bx-gnx*3,gy+3.6,bz-gnz*3,3.6,6.5,.9,ry);ob(bx,bz,4.5)}
+ const geos={boxIce:[unitBox,castleMats.ice],boxDark:[unitBox,castleMats.dark],boxFloor:[unitBox,castleMats.floor],cylIce:[unitCyl,castleMats.ice],cylDark:[unitCyl,castleMats.dark],cylGlow:[unitCyl,castleMats.glow],coneRoof:[unitCone,castleMats.roof]};
  for(const k in L)if(L[k].length)addChunkedInstances(geos[k][0],geos[k][1],L[k],false);
 }
 
@@ -246,7 +262,7 @@ function roadWet(ax,az,bx,bz){const n=Math.ceil(Math.hypot(bx-ax,bz-az)/9);for(l
  for(const e of edges)if(e.dry&&e.near&&!keep.includes(e)&&Math.random()<.5)keep.push(e); // a few extra loops so it is not just a tree
  for(const e of keep)addRoad(HUT_SITES[e.i][0],HUT_SITES[e.i][1],HUT_SITES[e.j][0],HUT_SITES[e.j][1],5.2,'d');
  if(CASTLE){ // the icy road from Frostgate to the castle gate (gently winding)
-  const g=CASTLE.gate,f=CASTLE.from,ex=CASTLE.x+g[0]*24,ez=CASTLE.z+g[1]*24,len=Math.hypot(ex-f.x,ez-f.z),nx=-(ez-f.z)/len,nz=(ex-f.x)/len;let px=f.x,pz=f.z;
+  const g=CASTLE.gate,f=CASTLE.from,ex=CASTLE.x+g[0]*(KEEP_HALF+8),ez=CASTLE.z+g[1]*(KEEP_HALF+8),len=Math.hypot(ex-f.x,ez-f.z),nx=-(ez-f.z)/len,nz=(ex-f.x)/len;let px=f.x,pz=f.z;
   for(let i=1;i<=14;i++){const t=i/14,off=Math.sin(t*Math.PI*2)*Math.sin(t*Math.PI)*16,x=f.x+(ex-f.x)*t+nx*off,z=f.z+(ez-f.z)*t+nz*off;addRoad(px,pz,x,z,7,'i');px=x;pz=z}
  }
  // one merged ribbon mesh that follows the hills
@@ -306,9 +322,9 @@ for(const part of Object.values(hutParts)){
  addChunkedInstances(new THREE.BoxGeometry(4.4,2.3,4.4),wood,cabins,false);addChunkedInstances(new THREE.ConeGeometry(3.7,2.2,4),roofC,roofs,false)}
 if(CASTLE){ // jagged ice crystals around the castle
  const sp=[];
- for(let i=0;i<52;i++){const a=Math.random()*6.283,r=52+Math.random()*80,x=CASTLE.x+Math.cos(a)*r,z=CASTLE.z+Math.sin(a)*r;
+ for(let i=0;i<90;i++){const a=Math.random()*6.283,r=112+Math.random()*100,x=CASTLE.x+Math.cos(a)*r,z=CASTLE.z+Math.sin(a)*r;
   if(nearRoad(x,z,4)||terrainH(x,z)<WATER_Y+.3||Math.hypot(x,z)>PLAYABLE_EDGE-6)continue;
-  const h=3+Math.random()*10,rr=.9+Math.random()*1.6;dummy.position.set(x,terrainH(x,z)+h/2-.3,z);dummy.rotation.set((Math.random()-.5)*.3,Math.random()*6,(Math.random()-.5)*.3);dummy.scale.set(rr,h,rr);dummy.updateMatrix();sp.push(dummy.matrix.clone());obstacles.push({x,z,r:rr*.9+.4})}
+  const h=4+Math.random()*13,rr=1.1+Math.random()*2;dummy.position.set(x,terrainH(x,z)+h/2-.3,z);dummy.rotation.set((Math.random()-.5)*.3,Math.random()*6,(Math.random()-.5)*.3);dummy.scale.set(rr,h,rr);dummy.updateMatrix();sp.push(dummy.matrix.clone());obstacles.push({x,z,r:rr*.9+.4})}
  addChunkedInstances(new THREE.ConeGeometry(1,1,5),castleMats.roof,sp,false);
 }
 addSceneryInstances();
@@ -590,7 +606,8 @@ const bulletDummy=new THREE.Object3D(),bulletPlayerColor=new THREE.Color(0xffef7
 const pickupGeo=new THREE.BoxGeometry(.85,.85,.85),pickupBandGeo=new THREE.BoxGeometry(.92,.16,.92);
 const pickupMats={health:new THREE.MeshStandardMaterial({color:0x35e884,emissive:0x0d6b35,emissiveIntensity:.35,roughness:.45}),shield:new THREE.MeshStandardMaterial({color:0x45c9ff,emissive:0x064e78,emissiveIntensity:.4,roughness:.4}),ammo:new THREE.MeshStandardMaterial({color:0xffd451,emissive:0x795000,emissiveIntensity:.3,roughness:.45}),band:new THREE.MeshBasicMaterial({color:0xeafaff})};
 function makePickup(type,x,z){const group=new THREE.Group(),h=terrainH(x,z);group.position.set(x,.75+h,z);const box=new THREE.Mesh(pickupGeo,pickupMats[type]);group.add(box);const band=new THREE.Mesh(pickupBandGeo,pickupMats.band);band.position.y=.03;group.add(band);scene.add(group);pickups.push({group,type,x,z,h,taken:false});}
-for(let i=0;i<PICKUP_COUNT;i++){let x,z;do{if(CASTLE&&i<18){x=CASTLE.x+rand(-34,34);z=CASTLE.z+rand(-34,34)}else{x=rand(-PLAYABLE_EDGE*.83,PLAYABLE_EDGE*.83);z=rand(-PLAYABLE_EDGE*.83,PLAYABLE_EDGE*.83)}}while(!pointClear(x,z,9)||Math.hypot(x,z)>PLAYABLE_EDGE-12);makePickup(['health','shield','ammo'][Math.floor(Math.random()*3)],x,z)}
+castleKeepOut=false;
+for(let i=0;i<PICKUP_COUNT;i++){let x,z;do{if(CASTLE&&i<36){const R=i<14?19:CASTLE.half-9;x=CASTLE.x+rand(-R,R);z=CASTLE.z+rand(-R,R)}else{x=rand(-PLAYABLE_EDGE*.83,PLAYABLE_EDGE*.83);z=rand(-PLAYABLE_EDGE*.83,PLAYABLE_EDGE*.83)}}while(!pointClear(x,z,9)||Math.hypot(x,z)>PLAYABLE_EDGE-12);makePickup(['health','shield','ammo'][Math.floor(Math.random()*3)],x,z)}
 Math.random=realRandom; // world generation done: back to real randomness for bots and combat
 function chunkIsNear(cx,cz,playerChunkX,playerChunkZ){return Math.abs(cx-playerChunkX)<=chunkDistance&&Math.abs(cz-playerChunkZ)<=chunkDistance}
 let chunkCullTimer=0;
