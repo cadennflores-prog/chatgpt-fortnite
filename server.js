@@ -49,7 +49,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const r2 = v => Math.round(v * 100) / 100;
 
 // ---------- static file serving (only the three game files) ----------
-const STATIC = { '/': 'index.html', '/index.html': 'index.html', '/style.css': 'style.css', '/game.js': 'game.js', '/assets/Beneath_the_Frosted_Pines.mp3': 'assets/Beneath_the_Frosted_Pines.mp3' };
+const STATIC = { '/': 'index.html', '/index.html': 'index.html', '/style.css': 'style.css', '/game.js': 'game.js', '/assets/Beneath_the_Frosted_Pines.mp3': 'assets/Beneath_the_Frosted_Pines.mp3', '/Beneath_the_Frosted_Pines.mp3': 'Beneath_the_Frosted_Pines.mp3' };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mp3': 'audio/mpeg' };
 
 const connections = new Map(); // id -> connection

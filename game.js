@@ -1087,36 +1087,45 @@ let lobbyChar=null,lobbySkin=-1,lobbyOn=false,lobbyTime=0,lobbyDrag=0,lobbyDragg
 // ---------- Lobby music ----------
 // Plays only on the lobby / title / game-over screen and stops (with a short fade) when a match starts.
 // Browsers block audio until the person interacts, so if autoplay is refused it starts on the first tap / key press.
-const MUSIC_URL='assets/Beneath_the_Frosted_Pines.mp3';
+const MUSIC_FILE='Beneath_the_Frosted_Pines.mp3';
+const MUSIC_URLS=['assets/'+MUSIC_FILE,MUSIC_FILE]; // looks in the assets folder first, then next to index.html
 const musicSlider=document.querySelector('#musicVolumeSlider'),musicValueEl=document.querySelector('#musicVolumeValue'),musicDescription=document.querySelector('#musicDescription');
-const lobbyMusic=new Audio(MUSIC_URL);lobbyMusic.loop=true;lobbyMusic.preload='auto';
-let musicVolume=.5,musicWanted=false,musicFade=0,musicFadeTimer=0;
+const lobbyMusic=new Audio();lobbyMusic.loop=true;lobbyMusic.preload='auto';
+let musicVolume=.5,musicWanted=false,musicFadeTimer=0,musicSrcIndex=0,musicFailed=false,musicBlocked=false;
+function musicSetSource(i){musicSrcIndex=i;lobbyMusic.src=MUSIC_URLS[i];lobbyMusic.load()}
+lobbyMusic.addEventListener('error',()=>{
+ if(musicSrcIndex<MUSIC_URLS.length-1){musicSetSource(musicSrcIndex+1);if(musicWanted)musicTryPlay();return}
+ musicFailed=true;applyMusicVolume(false);console.warn('Lobby music: could not load '+MUSIC_FILE+'. Put it in an "assets" folder next to index.html (or next to it) and redeploy.');
+});
+lobbyMusic.addEventListener('playing',()=>{musicBlocked=false;musicFailed=false;applyMusicVolume(false)});
+musicSetSource(0);
 try{const sv=localStorage.getItem('dropzoneMusicVolume');if(sv!==null&&sv!==''&&Number.isFinite(Number(sv)))musicVolume=Math.min(1,Math.max(0,Number(sv)))}catch(e){}
 function applyMusicVolume(save=true){
  musicVolume=Math.min(1,Math.max(0,musicVolume));const pct=Math.round(musicVolume*100);
  musicSlider.value=String(pct);musicValueEl.textContent=pct===0?'MUTED':pct+'%';
- musicDescription.textContent=pct===0?'Lobby music is muted.':'Music plays in the lobby and stops when a match starts.';
+ musicDescription.textContent=musicFailed?'Could not load the song. Put '+MUSIC_FILE+' in an "assets" folder next to index.html, then redeploy.':pct===0?'Lobby music is muted.':musicBlocked?'Click or tap anywhere on the page to start the music.':'Music plays in the lobby and stops when a match starts.';
  if(!musicFadeTimer)lobbyMusic.volume=musicVolume;
  if(save){try{localStorage.setItem('dropzoneMusicVolume',String(musicVolume))}catch(e){}}
 }
 function musicTryPlay(){
  if(!musicWanted)return;
  const p=lobbyMusic.play();
- if(p&&p.catch)p.catch(()=>{}); // blocked until a gesture; musicUnlock() retries
+ if(p&&p.catch)p.catch(err=>{if(err&&err.name==='NotAllowedError'){musicBlocked=true;applyMusicVolume(false)}}); // blocked until a gesture; musicUnlock() retries
 }
-function musicUnlock(){ if(musicWanted&&lobbyMusic.paused)musicTryPlay() }
-['pointerdown','keydown','touchstart'].forEach(ev=>addEventListener(ev,musicUnlock,{passive:true}));
+function musicUnlock(){ if(musicWanted&&lobbyMusic.paused&&!musicFailed)musicTryPlay() }
+// Browsers only accept some events as permission to play audio (click / key / touch end), so listen to all of them.
+['pointerdown','pointerup','mousedown','mouseup','click','keydown','touchstart','touchend'].forEach(ev=>addEventListener(ev,musicUnlock,{passive:true,capture:true}));
 function musicStart(){
  if(musicWanted)return;musicWanted=true;
  clearInterval(musicFadeTimer);musicFadeTimer=0;
- lobbyMusic.currentTime=0;lobbyMusic.volume=musicVolume;musicTryPlay();
+ try{lobbyMusic.currentTime=0}catch(e){}lobbyMusic.volume=musicVolume;musicTryPlay();
 }
 function musicStop(){
  if(!musicWanted)return;musicWanted=false;
  clearInterval(musicFadeTimer);
  if(lobbyMusic.paused){musicFadeTimer=0;return}
  const start=lobbyMusic.volume,steps=10;let n=0;
- musicFadeTimer=setInterval(()=>{n++;lobbyMusic.volume=Math.max(0,start*(1-n/steps));if(n>=steps){clearInterval(musicFadeTimer);musicFadeTimer=0;lobbyMusic.pause();lobbyMusic.currentTime=0;lobbyMusic.volume=musicVolume}},40);
+ musicFadeTimer=setInterval(()=>{n++;lobbyMusic.volume=Math.max(0,start*(1-n/steps));if(n>=steps){clearInterval(musicFadeTimer);musicFadeTimer=0;lobbyMusic.pause();try{lobbyMusic.currentTime=0}catch(e){}lobbyMusic.volume=musicVolume}},40);
 }
 musicSlider.addEventListener('input',()=>{musicVolume=Number(musicSlider.value)/100;applyMusicVolume(true);if(musicWanted&&lobbyMusic.paused)musicTryPlay()});
 applyMusicVolume(false);
