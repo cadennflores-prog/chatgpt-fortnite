@@ -574,10 +574,13 @@ function setBotLOD(group,useLowDetail){
  parts.group.visible=useLowDetail;
 }
 
-// ---------- Underground bunker + train ----------
-// A station hall far below the middle of the map. Everyone starts here: you ride a train through a long tunnel into the station,
-// then take the lift up to the surface. The bunker is a safe zone (no weapons, no damage) and only exists for players whose "under" flag is set.
-const BUNKER=DZT.BUNKER,BY=BUNKER.floorY;
+// ---------- Underground bunkers + train ----------
+// 5 identical station halls far below the island (20 people each). Everyone starts on a train that pulls into a hall; each hall has 5 teleport pads
+// and every pad leads to its own station on the surface (25 stations). The bunker is a safe zone: no weapons, no damage, bots stay passive.
+// Only the hall you are in is built (it is moved to your bunker), so the other four cost nothing.
+const BUNKER=DZT.BUNKER,BY=BUNKER.floorY,STATIONS=DZT.STATIONS;
+const PAD_COLORS=[0x4fe3ff,0x6dff7a,0xffb020,0xff5fd2,0xfff04f];
+let myB=2; // index of my bunker (0-4)
 const bunkerGroup=new THREE.Group();bunkerGroup.visible=false;scene.add(bunkerGroup);
 const bunkerObs=[];
 const trainGroup=new THREE.Group();bunkerGroup.add(trainGroup);
@@ -594,62 +597,62 @@ const bkMat={
  seat:new THREE.MeshStandardMaterial({color:0x2c4f7a,emissive:0x0b1626,roughness:.8})
 };
 function bkBox(w,h,d,x,y,z,mat,parent=bunkerGroup){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=false;m.receiveShadow=false;m.matrixAutoUpdate=false;m.updateMatrix();parent.add(m);return m}
+function bkLabel(text,color){const c=document.createElement('canvas');c.width=256;c.height=64;const g=c.getContext('2d');g.fillStyle='rgba(8,12,18,.75)';g.fillRect(0,0,256,64);g.fillStyle=color;g.font='bold 30px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(text,128,34);const t=new THREE.CanvasTexture(c);const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,depthWrite:false}));sp.scale.set(8,2,1);return sp}
+const hexStr=n=>'#'+n.toString(16).padStart(6,'0');
 (function buildBunker(){
- const HX=BUNKER.hallX,HZ=BUNKER.hallZ,HH=BUNKER.hallH,T0=BUNKER.tunnelStartX,TW=4.6,TH=8;
- // hall: floor, ceiling, walls (west wall has the tunnel mouth)
+ const HX=BUNKER.hallX,HZ=BUNKER.hallZ,HH=BUNKER.hallH,T0=BUNKER.tunnelStartX,TW=4.6,TH=8,PZ=BUNKER.padRowZ;
  bkBox(HX*2+4,1,HZ*2+4,0,BY-.5,0,bkMat.floor);bkBox(HX*2+4,1,HZ*2+4,0,BY+HH+.5,0,bkMat.wall);
  bkBox(HX*2+2,HH,1,0,BY+HH/2,HZ+.5,bkMat.wall);bkBox(HX*2+2,HH,1,0,BY+HH/2,-HZ-.5,bkMat.wall);bkBox(1,HH,HZ*2+2,HX+.5,BY+HH/2,0,bkMat.wall);
  bkBox(1,HH,HZ-TW,-HX-.5,BY+HH/2,(HZ+TW)/2,bkMat.wall);bkBox(1,HH,HZ-TW,-HX-.5,BY+HH/2,-(HZ+TW)/2,bkMat.wall);bkBox(1,HH-TH,TW*2,-HX-.5,BY+TH+(HH-TH)/2,0,bkMat.wall);
- // tracks + platform edge stripes
  bkBox(HX*2,.08,5.2,0,BY+.04,0,bkMat.dark);
  for(const sz of[-1,1])bkBox(HX*2,.1,.35,0,BY+.06,sz*3.3,bkMat.stripe);
- for(const sz of[-.8,.8]){bkBox(HX*2,.12,.14,0,BY+.14,sz,bkMat.cyan)}
- // pillars + lamps
- for(const px of[-34,-12,10,32])for(const sz of[-1,1]){bkBox(1.6,HH,1.6,px,BY+HH/2,sz*25,bkMat.wall);bunkerObs.push({x:px,z:sz*25,r:1.3,u:1})}
- for(let x=-40;x<=40;x+=10)for(const z of[-16,0,16])bkBox(3,.25,1,x,BY+HH-.12,z,bkMat.lamp);
- // benches on the platforms
- for(const sz of[-1,1])for(const bx of[-24,-6,12]){bkBox(4,.5,1,bx,BY+.5,sz*12,bkMat.seat);bunkerObs.push({x:bx,z:sz*12,r:1.5,u:1})}
- // end buffer + sign boards
- bkBox(1.4,2.2,4.4,HX-3,BY+1.3,0,bkMat.trainRed);bkBox(.4,2,26,HX-.3,BY+7,0,bkMat.dark);bkBox(.2,1.2,18,HX-.6,BY+7,0,bkMat.cyan);
- // lift: a glowing pad inside a frame, on the +x/+z side of the hall
- const LX=BUNKER.liftX,LZ=BUNKER.liftZ;
- const pad=new THREE.Mesh(new THREE.CylinderGeometry(2.6,2.6,.15,24),bkMat.cyan);pad.position.set(LX,BY+.1,LZ);bunkerGroup.add(pad);
- for(const[ax,az]of[[-2.9,-2.9],[2.9,-2.9],[-2.9,2.9],[2.9,2.9]]){bkBox(.5,HH-1,.5,LX+ax,BY+(HH-1)/2,LZ+az,bkMat.dark);bunkerObs.push({x:LX+ax,z:LZ+az,r:.45,u:1})}
- bkBox(7,.5,7,LX,BY+HH-1,LZ,bkMat.dark);
- const beam=new THREE.Mesh(new THREE.CylinderGeometry(2.3,2.3,HH-1,20,1,true),new THREE.MeshBasicMaterial({color:0x4fe3ff,transparent:true,opacity:.12,side:THREE.DoubleSide,depthWrite:false}));beam.position.set(LX,BY+(HH-1)/2,LZ);bunkerGroup.add(beam);
- // train obstacles (parked train): circles down the middle of the track
- for(let x=-18;x<=BUNKER.trainStopX;x+=3)bunkerObs.push({x,z:0,r:2.5,u:1});
- // tunnel
- const tl=HX-T0;const tc=(T0-HX)/2;
+ for(const sz of[-.8,.8])bkBox(HX*2,.12,.14,0,BY+.14,sz,bkMat.cyan);
+ for(const px of[-75,-45,-15,15,45,75])for(const sz of[-1,1]){bkBox(1.8,HH,1.8,px,BY+HH/2,sz*30,bkMat.wall);bunkerObs.push({x:px,z:sz*30,r:1.4,u:1})}
+ for(let x=-80;x<=80;x+=20)for(const z of[-40,-20,0,20,40])bkBox(3,.25,1,x,BY+HH-.12,z,bkMat.lamp);
+ for(const sz of[-1,1])for(const bx of[-70,-40,-10,20]){bkBox(4,.5,1,bx,BY+.5,sz*18,bkMat.seat);bunkerObs.push({x:bx,z:sz*18,r:1.5,u:1})}
+ bkBox(1.4,2.2,4.4,HX-3,BY+1.3,0,bkMat.trainRed);bkBox(.4,2,40,HX-.3,BY+9,0,bkMat.dark);bkBox(.2,1.2,28,HX-.6,BY+9,0,bkMat.cyan);
+ // teleport pads: 5 in a row along the north platform, each a different colour, each labelled with the station it leads to
+ for(let j=0;j<5;j++){
+  const px=BUNKER.padXs[j],col=PAD_COLORS[j],mat=new THREE.MeshBasicMaterial({color:col});
+  const pad=new THREE.Mesh(new THREE.CylinderGeometry(2.6,2.6,.15,24),mat);pad.position.set(px,BY+.1,PZ);bunkerGroup.add(pad);
+  for(const[ax,az]of[[-2.9,-2.9],[2.9,-2.9],[-2.9,2.9],[2.9,2.9]]){bkBox(.5,HH-1,.5,px+ax,BY+(HH-1)/2,PZ+az,bkMat.dark);bunkerObs.push({x:px+ax,z:PZ+az,r:.45,u:1})}
+  bkBox(7,.5,7,px,BY+HH-1,PZ,bkMat.dark);
+  const beam=new THREE.Mesh(new THREE.CylinderGeometry(2.3,2.3,HH-1,20,1,true),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.14,side:THREE.DoubleSide,depthWrite:false}));beam.position.set(px,BY+(HH-1)/2,PZ);bunkerGroup.add(beam);
+  const lab=bkLabel('TELEPORT '+(j+1),hexStr(col));lab.position.set(px,BY+6.5,PZ);bunkerGroup.add(lab);
+ }
+ for(let x=BUNKER.trainStopX-46;x<=BUNKER.trainStopX;x+=3)bunkerObs.push({x,z:0,r:2.5,u:1}); // the parked train
+ const tl=HX-T0,tc=(T0-HX)/2;
  bkBox(tl,1,TW*2+2,tc,BY-.5,0,bkMat.floor);bkBox(tl,1,TW*2+2,tc,BY+TH+.5,0,bkMat.wall);bkBox(tl,TH,1,tc,BY+TH/2,TW+.5,bkMat.wall);bkBox(tl,TH,1,tc,BY+TH/2,-TW-.5,bkMat.wall);
  bkBox(tl,.1,TW*2,tc,BY+.06,0,bkMat.dark);
  for(let x=T0+10;x<-HX;x+=14){bkBox(1,.5,5,x,BY+TH-.3,0,bkMat.lamp);bkBox(.5,.5,.5,x,BY+3,TW-.4,bkMat.stripe);bkBox(.5,.5,.5,x,BY+3,-TW+.4,bkMat.stripe)}
- for(let x=T0+5;x<-HX;x+=7){bkBox(.3,.1,TW*2-1,x,BY+.1,0,bkMat.dark)}
+ for(let x=T0+5;x<-HX;x+=7)bkBox(.3,.1,TW*2-1,x,BY+.1,0,bkMat.dark);
  bkBox(1,TH,TW*2+2,T0-.5,BY+TH/2,0,bkMat.dark);
- // the train: 3 cars, local x from 0 (nose) back to -46
  for(let i=0;i<3;i++){
   const cx=-7-i*15,L=14,W=4.4,y0=BY+.7;
   bkBox(L,.4,W,cx,y0,0,bkMat.dark,trainGroup);bkBox(L,.3,W,cx,y0+4.2,0,bkMat.train,trainGroup);
   for(const sz of[-1,1]){bkBox(L,1.1,.2,cx,y0+.75,sz*W/2,bkMat.train,trainGroup);bkBox(L,.5,.2,cx,y0+3.85,sz*W/2,bkMat.train,trainGroup);bkBox(L,.3,.21,cx,y0+1.3,sz*W/2,bkMat.trainRed,trainGroup);
    for(let k=-3;k<=3;k++)bkBox(.35,1.7,.22,cx+k*2,y0+2.35,sz*W/2,bkMat.train,trainGroup);
-   const gl=bkBox(L,1.7,.05,cx,y0+2.35,sz*W/2,bkMat.glass,trainGroup);gl.matrixAutoUpdate=false}
+   bkBox(L,1.7,.05,cx,y0+2.35,sz*W/2,bkMat.glass,trainGroup)}
   bkBox(.3,3.8,W,cx-L/2,y0+2.2,0,bkMat.train,trainGroup);bkBox(.3,3.8,W,cx+L/2,y0+2.2,0,bkMat.train,trainGroup);
   for(const sz of[-1,1])for(let k=-2;k<=2;k++)bkBox(1.6,.45,.9,cx+k*2.6,y0+.65,sz*1.6,bkMat.seat,trainGroup);
   bkBox(L-1,.12,.7,cx,y0+4,0,bkMat.lamp,trainGroup);
  }
- bkBox(.6,2.2,3.2,.2,BUNKER.floorY+2.2,0,bkMat.trainRed,trainGroup); // nose
+ bkBox(.6,2.2,3.2,.2,BY+2.2,0,bkMat.trainRed,trainGroup);
  trainGroup.position.set(BUNKER.trainStopX,0,0);
- // surface lift: a glowing pad and gantry in the middle of the map
- const sx=BUNKER.liftX,sz=BUNKER.liftZ,sy=terrainH(sx,sz);
- const sp=new THREE.Mesh(new THREE.CylinderGeometry(2.8,2.8,.2,24),bkMat.cyan);sp.position.set(sx,sy+.12,sz);scene.add(sp);
- const sring=new THREE.Mesh(new THREE.CylinderGeometry(3.3,3.3,.12,24),bkMat.dark);sring.position.set(sx,sy+.05,sz);scene.add(sring);
- for(const[ax,az]of[[-3.2,-3.2],[3.2,-3.2],[-3.2,3.2],[3.2,3.2]]){const p=new THREE.Mesh(new THREE.BoxGeometry(.5,5,.5),bkMat.dark);p.position.set(sx+ax,sy+2.5,sz+az);scene.add(p);{const o={x:sx+ax,z:sz+az,r:.5};obstacles.push(o);const k=obstacleKey(Math.floor((o.x+OBSTACLE_BUCKET_OFFSET)/OBSTACLE_CELL),Math.floor((o.z+OBSTACLE_BUCKET_OFFSET)/OBSTACLE_CELL));if(!obstacleBuckets.has(k))obstacleBuckets.set(k,[]);obstacleBuckets.get(k).push(o)}}
- const sb=new THREE.Mesh(new THREE.BoxGeometry(7.4,.4,7.4),bkMat.dark);sb.position.set(sx,sy+5.1,sz);scene.add(sb);
- const sbeam=new THREE.Mesh(new THREE.CylinderGeometry(2.4,2.4,24,16,1,true),new THREE.MeshBasicMaterial({color:0x4fe3ff,transparent:true,opacity:.14,side:THREE.DoubleSide,depthWrite:false}));sbeam.position.set(sx,sy+12,sz);scene.add(sbeam);
+ // the 25 surface stations: a glowing pad + light beam in the colour of the pad that leads there
+ const padGeo=new THREE.CylinderGeometry(2.8,2.8,.2,20),ringGeo=new THREE.CylinderGeometry(3.4,3.4,.12,20),beamGeo=new THREE.CylinderGeometry(2.4,2.4,26,14,1,true);
+ const padMats=PAD_COLORS.map(c=>new THREE.MeshBasicMaterial({color:c})),beamMats=PAD_COLORS.map(c=>new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.16,side:THREE.DoubleSide,depthWrite:false}));
+ STATIONS.forEach((st,i)=>{const j=Math.floor(i/5),sx=st[0],sz=st[1],sy=terrainH(sx,sz);
+  const sp=new THREE.Mesh(padGeo,padMats[j]);sp.position.set(sx,sy+.12,sz);sp.matrixAutoUpdate=false;sp.updateMatrix();scene.add(sp);
+  const rg=new THREE.Mesh(ringGeo,bkMat.dark);rg.position.set(sx,sy+.05,sz);rg.matrixAutoUpdate=false;rg.updateMatrix();scene.add(rg);
+  const bm=new THREE.Mesh(beamGeo,beamMats[j]);bm.position.set(sx,sy+13,sz);bm.matrixAutoUpdate=false;bm.updateMatrix();scene.add(bm)});
 })();
+function setMyBunker(k){myB=k;bunkerGroup.position.set(0,0,BUNKER.centers[k])}
+function bunkerOfZ(z){let b=0,bd=1e9;for(let k=0;k<5;k++){const d=Math.abs(z-BUNKER.centers[k]);if(d<bd){bd=d;b=k}}return b}
 function bunkerCollide(pos,radius){
- for(const o of bunkerObs){const dx=pos.x-o.x,dz=pos.z-o.z,d2=dx*dx+dz*dz,min=radius+o.r;if(d2<min*min&&d2>.001){const d=Math.sqrt(d2);pos.x=o.x+dx/d*min;pos.z=o.z+dz/d*min}}
- const lx=BUNKER.hallX-1.5,lz=BUNKER.hallZ-1.5;pos.x=Math.max(-lx,Math.min(lx,pos.x));pos.z=Math.max(-lz,Math.min(lz,pos.z));
+ const cz=BUNKER.centers[myB],lp={x:pos.x,z:pos.z-cz};
+ for(const o of bunkerObs){const dx=lp.x-o.x,dz=lp.z-o.z,d2=dx*dx+dz*dz,min=radius+o.r;if(d2<min*min&&d2>.001){const d=Math.sqrt(d2);lp.x=o.x+dx/d*min;lp.z=o.z+dz/d*min}}
+ const lx=BUNKER.hallX-1.5,lz=BUNKER.hallZ-1.5;pos.x=Math.max(-lx,Math.min(lx,lp.x));pos.z=cz+Math.max(-lz,Math.min(lz,lp.z));
 }
 const player={group:makeCharacter(false),pos:new THREE.Vector3(0,0,0),health:100,shield:50,ammo:30,maxAmmo:30,reload:0,cooldown:0,invuln:0,kills:0,moveAmount:0,aiming:false,fireAnim:0,hitReact:0};
 // Only the local player casts a moving character shadow; the 48 bots receive
@@ -725,6 +728,7 @@ function updateChunkVisibility(force=false){
  // Their lightweight combat/zone simulation continues in updateBots/updateZone.
  for(const b of bots){
   if(!b.group)continue;
+  if(b.holdT>0){b.group.visible=false;continue}
   const dx=b.pos.x-player.pos.x,dz=b.pos.z-player.pos.z;
   if(dx*dx+dz*dz>viewRadiusSq){b.group.visible=false;b.group.matrixWorldAutoUpdate=false;continue;} // far bots: skip their per-frame matrix updates too
   b.group.matrixWorldAutoUpdate=true;
@@ -1017,7 +1021,7 @@ function botPickTarget(b){
  const range=54*MAP_SCALE,r2=range*range;let c1=null,d1=1e9,c2=null,d2=1e9,c3=null,d3=1e9;
  const consider=(o,d)=>{if(d<d1){c3=c2;d3=d2;c2=c1;d2=d1;c1=o;d1=d}else if(d<d2){c3=c2;d3=d2;c2=o;d2=d}else if(d<d3){c3=o;d3=d}};
  if(player.health>0&&!player.under){const dx=b.pos.x-player.pos.x,dz=b.pos.z-player.pos.z,d=dx*dx+dz*dz;if(d<r2)consider(player,d)}
- for(const o of bots){if(o===b||!o.alive)continue;const dx=b.pos.x-o.pos.x,dz=b.pos.z-o.pos.z,d=dx*dx+dz*dz;if(d<r2)consider(o,d)}
+ for(const o of bots){if(o===b||!o.alive||o.holdT>0)continue;const dx=b.pos.x-o.pos.x,dz=b.pos.z-o.pos.z,d=dx*dx+dz*dz;if(d<r2)consider(o,d)}
  for(const [c,d] of [[c1,d1],[c2,d2],[c3,d3]]){if(c&&(d<18*18||botLOS(b.pos.x,b.pos.z,c.pos.x,c.pos.z)))return c} // prefer someone it can actually see
  return c1}
 function botFindLoot(b,hurt){
@@ -1033,6 +1037,12 @@ function botNewWaypoint(b,zx,zz,zr){
  b.wp={x,z};b.wpT=rand(8,16)}
 function botSteer(b,tx,tz){const ax=tx-b.pos.x,az=tz-b.pos.z,l=Math.hypot(ax,az)||1;b.mx+=ax/l;b.mz+=az/l}
 const MAX_FULL_BOTS=8,lodSortScratch=new Float32Array(128);
+function botHoldStep(b,dt){ // waiting in a bunker hall: passive (no AI, no shooting), then teleport to its own station
+ b.holdT-=dt;
+ if(b.holdT<=0){const st=STATIONS[b.stn],x=st[0]+rand(-2.5,2.5),z=st[1]+4.4+rand(-1.5,1.5);b.pos.set(x,terrainH(x,z),z);b.group.position.copy(b.pos);b.group.userData.baseY=b.pos.y;b.group.visible=true;b.group.matrixWorldAutoUpdate=true;b.cpx=x;b.cpz=z;b.lpx=x;b.lpz=z;b.wp=null;b.hunt=null;b.target=null;b.holdT=0;return}
+ if(b.hall&&player.under){b.pos.set(b.hall[0],BY,b.hall[1]);b.group.position.copy(b.pos);b.group.userData.baseY=BY;b.group.visible=true;b.group.matrixWorldAutoUpdate=true;animateCharacter(b.group,dt,0,0,0,0,0,0)}
+ else b.group.visible=false;
+}
 function updateBots(dt){
  botTrackVel(player,dt);for(const o of bots)if(o.alive)botTrackVel(o,dt);
  const zx=zone.x||0,zz=zone.z||0,zr=zone.radius;
@@ -1042,6 +1052,7 @@ function updateBots(dt){
  for(const b of bots){
   if(!b.alive)continue;
   if(b.skill===undefined)botInit(b);
+  if(b.holdT>0){botHoldStep(b,dt);continue}
   const playerDistanceSq=b.pos.distanceToSquared(player.pos);
   // Hysteresis prevents detail switching from flickering at the cutoff.
   const lodFar=performanceMode?42:58,lodNear=performanceMode?34:48;
@@ -1138,7 +1149,7 @@ function updateBots(dt){
 }
 const BOT_GRID_CELL=12,botBuckets=new Map();
 function botBucketKey(x,z){return x+','+z}
-function rebuildBotGrid(){for(const bucket of botBuckets.values())bucket.length=0;for(const b of bots){if(!b.alive)continue;const gx=Math.floor(b.pos.x/BOT_GRID_CELL),gz=Math.floor(b.pos.z/BOT_GRID_CELL),key=botBucketKey(gx,gz);let bucket=botBuckets.get(key);if(!bucket){bucket=[];botBuckets.set(key,bucket)}bucket.push(b)}}
+function rebuildBotGrid(){for(const bucket of botBuckets.values())bucket.length=0;for(const b of bots){if(!b.alive||b.holdT>0)continue;const gx=Math.floor(b.pos.x/BOT_GRID_CELL),gz=Math.floor(b.pos.z/BOT_GRID_CELL),key=botBucketKey(gx,gz);let bucket=botBuckets.get(key);if(!bucket){bucket=[];botBuckets.set(key,bucket)}bucket.push(b)}}
 function bulletHitsBot(q,p,playerShot){const cx=Math.floor(p.x/BOT_GRID_CELL),cz=Math.floor(p.z/BOT_GRID_CELL);for(let ix=-1;ix<=1;ix++)for(let iz=-1;iz<=1;iz++){const bucket=botBuckets.get(botBucketKey(cx+ix,cz+iz));if(!bucket)continue;for(const b of bucket){if(!b.alive||b===q.shooter)continue;const dx=p.x-b.pos.x,dy=p.y-(b.pos.y+1.35),dz=p.z-b.pos.z;if(dx*dx+dy*dy+dz*dz<1.32){damageBot(b,q.damage,playerShot,q.shooter);b.attacker=playerShot?player:q.shooter;b.alertT=5;b.strafeT=Math.min(b.strafeT||1,.12);return true}}}return false}
 function updateBullets(dt){for(let i=activeBulletCount-1;i>=0;i--){const q=bullets[i];q.position.addScaledVector(q.vel,dt);q.life-=dt;const p=q.position,gh=terrainH(p.x,p.z);let remove=q.life<=0||Math.abs(p.x)>BULLET_WORLD_LIMIT||Math.abs(p.z)>BULLET_WORLD_LIMIT||p.y<gh-.05;
  if(!remove&&p.y-gh<5.5){for(const o of nearbyObstacles(p.x,p.z)){const dx=p.x-o.x,dz=p.z-o.z,rr=o.r*.78;if(dx*dx+dz*dz<rr*rr){remove=true;break}}}
@@ -1151,7 +1162,7 @@ function updateBullets(dt){for(let i=activeBulletCount-1;i>=0;i--){const q=bulle
 function updatePickups(dt){const now=performance.now()*.002;for(const p of pickups){if(p.taken)continue;p.group.rotation.y+=dt*1.2;p.group.position.y=p.h+.72+Math.sin(now+p.x)*.12;if(!player.dead&&!player.under&&Math.hypot(p.x-player.pos.x,p.z-player.pos.z)<1.7){if((p.type==='health'&&player.health>=100)||(p.type==='shield'&&player.shield>=100)||(p.type==='ammo'&&player.ammo>=player.maxAmmo))continue;if(MP.active){if(!p.pending){p.pending=true;mpSend({t:'pk',i:pickups.indexOf(p),k:p.type})}continue}p.taken=true;scene.remove(p.group);sfxPickup();if(p.type==='health'){player.health=Math.min(100,player.health+28);showToast('HEALTH +28')}else if(p.type==='shield'){player.shield=Math.min(100,player.shield+28);showToast('SHIELD +28')}else{player.ammo=Math.min(player.maxAmmo,player.ammo+12);showToast('AMMO +12')}}}}
 function updateZone(dt){if(MP.active){setZoneRadius(MP.zr);return}zone.elapsed+=dt;const progress=THREE.MathUtils.clamp((zone.elapsed-ZONE_DELAY)/zone.duration,0,1);const r=zone.startRadius-(zone.startRadius-zone.minRadius)*progress;setZoneRadius(r);if(!player.dead&&!player.under&&Math.hypot(player.pos.x-zone.x,player.pos.z-zone.z)>zone.radius){zone.nextDamage-=dt;if(zone.nextDamage<=0){player.lastHitBy='the storm';applyDamage(player,6);zone.nextDamage=1}}else zone.nextDamage=0;for(const b of bots){if(b.alive&&Math.hypot(b.pos.x,b.pos.z)>zone.radius&&Math.random()<dt*.65){b.health-=4;if(b.health<=0){b.alive=false;scene.remove(b.group);killFeed('',b.name,'')}}}}
 const cameraForwardFlatScratch=new THREE.Vector3(),cameraDesiredScratch=new THREE.Vector3(),cameraTargetScratch=new THREE.Vector3();
-function updateCamera(dt){if(player.under&&!player.dead){player.group.visible=!firstPerson;if(firstPerson){firstPersonUpdate(dt);return}const f=cameraForwardFlatScratch.set(Math.sin(camYaw),0,-Math.cos(camYaw));const d=cameraDesiredScratch.copy(player.pos).addScaledVector(f,-5.5);d.y+=3.2;d.x=Math.max(-BUNKER.hallX+1.5,Math.min(BUNKER.hallX-1.5,d.x));d.z=Math.max(-BUNKER.hallZ+1.5,Math.min(BUNKER.hallZ-1.5,d.z));camera.position.lerp(d,1-Math.exp(-dt*9));camera.lookAt(cameraTargetScratch.copy(player.pos).setY(player.pos.y+1.6).addScaledVector(cameraForward(),8));return}
+function updateCamera(dt){if(player.under&&!player.dead){player.group.visible=!firstPerson;if(firstPerson){firstPersonUpdate(dt);return}const f=cameraForwardFlatScratch.set(Math.sin(camYaw),0,-Math.cos(camYaw));const d=cameraDesiredScratch.copy(player.pos).addScaledVector(f,-5.5);d.y+=3.2;d.x=Math.max(-BUNKER.hallX+1.5,Math.min(BUNKER.hallX-1.5,d.x));{const cz=BUNKER.centers[myB];d.z=cz+Math.max(-BUNKER.hallZ+1.5,Math.min(BUNKER.hallZ-1.5,d.z-cz))}camera.position.lerp(d,1-Math.exp(-dt*9));camera.lookAt(cameraTargetScratch.copy(player.pos).setY(player.pos.y+1.6).addScaledVector(cameraForward(),8));return}
  if(!player.dead&&firstPersonUpdate(dt))return;const forward=cameraForwardFlatScratch.set(Math.sin(camYaw),0,-Math.cos(camYaw));const desired=cameraDesiredScratch.copy(player.pos).addScaledVector(forward,-8.5);desired.y+=3.9;const camGround=terrainH(desired.x,desired.z)+1.5;if(desired.y<camGround)desired.y=camGround;camera.position.lerp(desired,1-Math.exp(-dt*7));{const g2=terrainH(camera.position.x,camera.position.z)+1;if(camera.position.y<g2)camera.position.y=g2}const target=cameraTargetScratch.copy(player.pos);target.y+=1.55;target.addScaledVector(cameraForward(),12);camera.lookAt(target);}
 function updateHUD(){hud.hp.textContent=Math.max(0,Math.ceil(player.health));hud.shield.textContent=Math.max(0,Math.ceil(player.shield));hud.hpBar.style.width=THREE.MathUtils.clamp(player.health,0,100)+'%';hud.shieldBar.style.width=THREE.MathUtils.clamp(player.shield,0,100)+'%';hud.ammo.textContent=player.ammo;hud.kills.textContent=player.kills;let alive=player.dead?0:1;for(const b of bots)if(b.alive)alive++;const left=MP.active?MP.aliveCount:alive;if(String(left)!==hud.remaining.textContent){hud.remaining.textContent=left;hud.remaining.classList.remove('pulse');void hud.remaining.offsetWidth;hud.remaining.classList.add('pulse')}remainSubEl.textContent='OF '+(MP.active?(MP.total||MP.aliveCount):bots.length+1)+' STARTED';updateTownBanner();hud.zone.textContent=(Math.hypot(player.pos.x-zone.x,player.pos.z-zone.z)>zone.radius?'⚠ OUTSIDE STORM':'SAFE ZONE')+(curTown?' · '+curTown.name.toUpperCase():'');}
 // ---------- map: pre-rendered terrain, local radar minimap and full-screen map ----------
@@ -1198,7 +1209,7 @@ function drawEnemyMarks(c,ax,cx,cz,ox,oy,now,dotR){
   if(pt&&now-pt<PING_MS){const age=(now-pt)/PING_MS;c.strokeStyle='rgba(255,107,107,'+(1-age).toFixed(2)+')';c.lineWidth=2;c.beginPath();c.arc(ax*(pX-cx)+ox,ax*(pZ-cz)+oy,dotR+3+age*12,0,6.2832);c.stroke()}
  };
  if(MP.active){for(const r of MP.players.values())one(r.x,r.z,(r.flags&2)>0,r.pingT,r.pingX,r.pingZ)}
- else for(const b of bots)if(b.alive)one(b.pos.x,b.pos.z,!!b.sprintNow,b.pingT,b.pingX,b.pingZ);
+ else for(const b of bots)if(b.alive&&!(b.holdT>0))one(b.pos.x,b.pos.z,!!b.sprintNow,b.pingT,b.pingX,b.pingZ);
 }
 function drawYouMarker(c,x,y,s){
  c.save();c.translate(x,y);
@@ -1525,7 +1536,7 @@ function updateMultiplayer(dt){
  const k=1-Math.exp(-dt*14),lodFar=performanceMode?42:58,lodNear=performanceMode?34:48;
  for(const r of MP.players.values()){
   const g=r.group;
-  r.x+=(r.tx-r.x)*k;r.z+=(r.tz-r.z)*k;{const ru=(r.flags&4)?1:0,ry=ru?BY:terrainH(r.x,r.z);g.userData.baseY=ry;g.position.set(r.x,ry,r.z);g.visible=!intro&&ru===(player.under?1:0)}
+  r.x+=(r.tx-r.x)*k;r.z+=(r.tz-r.z)*k;{const ru=(r.flags&4)?1:0,ry=ru?BY:terrainH(r.x,r.z);g.userData.baseY=ry;g.position.set(r.x,ry,r.z);g.visible=!intro&&ru===(player.under?1:0)&&(!ru||bunkerOfZ(r.z)===myB)}
   g.rotation.y+=Math.atan2(Math.sin(r.tyaw-g.rotation.y),Math.cos(r.tyaw-g.rotation.y))*Math.min(1,dt*12);
   const dx=r.x-player.pos.x,dz=r.z-player.pos.z,d2=dx*dx+dz*dz;
   if(!g.userData.lowLod&&d2>lodFar*lodFar)setBotLOD(g,true);else if(g.userData.lowLod&&d2<lodNear*lodNear)setBotLOD(g,false);
@@ -2001,37 +2012,49 @@ let intro=null,liftT=0,mpSpawn=null;
 const INTRO_SECONDS=17;
 function setUnder(on){player.under=on;bunkerGroup.visible=on;if(!on)player.group.visible=true}
 function beginIntro(){
- const sp=mpSpawn||DZT.bunkerSpawn(Math.random);mpSpawn=null;
+ let sp;
+ if(mpSpawn){setMyBunker(bunkerOfZ(mpSpawn[1]));sp=[mpSpawn[0],mpSpawn[1]];mpSpawn=null}
+ else{
+  setMyBunker(Math.floor(Math.random()*5));const l=DZT.bunkerSpawn(Math.random);sp=[l[0],BUNKER.centers[myB]+l[1]];
+  if(!MP.active){ // 100 bots: 20 per bunker, each waits in its hall for a few seconds, then teleports to its own station
+   bots.forEach((b,i)=>{b.bk=i%5;b.stn=Math.floor(Math.random()*5)*5+b.bk;b.holdT=rand(4,32);b.hall=null;
+    if(b.bk===myB){const q=DZT.bunkerSpawn(Math.random);b.hall=[q[0],BUNKER.centers[myB]+q[1]]}});
+  }
+ }
  player.pos.set(sp[0],BY,sp[1]);player.group.position.copy(player.pos);player.group.userData.baseY=BY;setUnder(true);
  intro={t:0,sp};camYaw=Math.PI/2;camPitch=0;player.group.visible=false;introHint.style.display='block';
  trainGroup.position.x=BUNKER.tunnelStartX+46;
- camera.position.set(trainGroup.position.x-22,BY+2.4,.8);
+ camera.position.set(trainGroup.position.x-22,BY+2.4,BUNKER.centers[myB]+.8);
  fadeEl.style.transition='none';fadeEl.style.opacity='1';requestAnimationFrame(()=>{fadeEl.style.transition='opacity 1.4s';fadeEl.style.opacity='0'});
 }
 function endIntro(){
  if(!intro)return;const sp=intro.sp;intro=null;introHint.style.display='none';
  trainGroup.position.x=BUNKER.trainStopX;player.pos.set(sp[0],BY,sp[1]);player.group.visible=true;
- camYaw=Math.atan2(BUNKER.liftX-sp[0],-(BUNKER.liftZ-sp[1]));camPitch=.1;liftT=0;
+ liftT=0;camYaw=Math.PI;camPitch=.1; // the teleport pads are along the +z side of the hall
  fadeEl.style.transition='none';fadeEl.style.opacity='1';requestAnimationFrame(()=>{fadeEl.style.transition='opacity .8s';fadeEl.style.opacity='0'});
- showToast('STAND ON THE GLOWING LIFT TO GO UP TO THE ISLAND');
+ showToast('PICK A TELEPORT PAD — EACH ONE SENDS YOU TO A DIFFERENT STATION');
 }
 function updateIntro(dt){
- intro.t+=dt;const p=Math.min(1,intro.t/INTRO_SECONDS),e=p*p*p*(p*(p*6-15)+10); // smootherstep: accelerate, cruise, brake
+ intro.t+=dt;const p=Math.min(1,intro.t/INTRO_SECONDS),e=p*p*p*(p*(p*6-15)+10);
  const from=BUNKER.tunnelStartX+46,to=BUNKER.trainStopX;trainGroup.position.x=from+(to-from)*e;
  const shake=Math.sin(intro.t*23)*.012*(1-p*.8)*Math.sin(Math.PI*Math.min(1,p*1.2));
- camera.position.set(trainGroup.position.x-22,BY+2.4+shake,.8);
+ camera.position.set(trainGroup.position.x-22,BY+2.4+shake,BUNKER.centers[myB]+.8);
  camera.lookAt(cameraTargetScratch.copy(camera.position).add(cameraForward()));
  if(keys[' ']||keys.enter||p>=1){keys[' ']=false;keys.enter=false;endIntro()}
 }
 function bunkerLiftCheck(dt){
- if(Math.hypot(player.pos.x-BUNKER.liftX,player.pos.z-BUNKER.liftZ)<2.4){liftT+=dt;if(liftT>.9||keys.e){liftT=0;surfaceFromBunker()}}else liftT=0;
+ const cz=BUNKER.centers[myB];let on=-1;
+ for(let j=0;j<5;j++)if(Math.hypot(player.pos.x-BUNKER.padXs[j],player.pos.z-(cz+BUNKER.padRowZ))<2.4){on=j;break}
+ if(on<0){liftT=0;return}
+ liftT+=dt;if(liftT>.9||keys.e){liftT=0;surfaceFromBunker(on*5+myB)}
 }
-function surfaceFromBunker(){
+function surfaceFromBunker(stn){
+ const st=STATIONS[stn];
  fadeEl.style.transition='opacity .25s';fadeEl.style.opacity='1';
- setUnder(false);player.pos.set(BUNKER.liftX,terrainH(BUNKER.liftX,BUNKER.liftZ),BUNKER.liftZ+3.6);player.invuln=Math.max(player.invuln,3);
- updateChunkVisibility(true);
+ setUnder(false);player.pos.set(st[0],terrainH(st[0],st[1]+4.4),st[1]+4.4);player.invuln=Math.max(player.invuln,3);
+ camYaw=Math.PI;updateChunkVisibility(true);
  setTimeout(()=>{fadeEl.style.transition='opacity .6s';fadeEl.style.opacity='0'},250);
- showToast('YOU ARE ON THE ISLAND — LOOT UP, STAY OUT OF THE STORM');
+ showToast('TELEPORTED TO STATION '+(stn+1)+' — LOOT UP, STAY OUT OF THE STORM');
 }
 function animate(now=performance.now()){
  requestAnimationFrame(animate);

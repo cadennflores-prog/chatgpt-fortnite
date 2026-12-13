@@ -335,3 +335,9 @@ TRAIN + UNDERGROUND BUNKER UPDATE
   The lift is one-way and surfaces you at the map centre, with 3 seconds of protection.
 - Online: needs the new server.js (hello v9) and terrain.js. Players spawn in the hall; bots stay on the surface ring. Old servers skip the train.
 - terrain.js now exports BUNKER and bunkerSpawn, and flattens the ground around the lift.
+
+5 BUNKERS UPDATE
+- There are now 5 bunkers, 20 people each (your bunker has 20 bots plus you). Each hall is 180 x 120 and much bigger than before.
+- Every hall has 5 coloured teleport pads. Each pad sends you to a different station on the island (25 stations in total, marked with a coloured beam).
+- Bots wait in their hall (passive, no shooting) for 4-32 seconds, then teleport to their own station. Nobody can be hurt in a bunker.
+- Online: redeploy server.js + terrain.js + game.js together. Humans spawn in a random bunker; only players in the same hall see each other.

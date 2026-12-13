@@ -88,9 +88,10 @@
 
   // ---- the underground bunker below the middle of the map: a station hall with a train tunnel, reached by a lift ----
   // All of its rooms sit far below the terrain (y = floorY) and are only used by players whose "under" flag is set.
-  const BUNKER = { floorY: -60, hallX: 45, hallZ: 30, hallH: 14, tunnelStartX: -430, trainStopX: 26, liftX: 34, liftZ: 14 };
-  // where a player stands when they step off the train (random spot on one of the two platforms)
-  function bunkerSpawn(rnd) { const side = rnd() < 0.5 ? -1 : 1; return [-27 + rnd() * 46, side * (7 + rnd() * 11)]; }
+  // 5 identical bunkers, 20 people each. Every bunker has 5 teleport pads and each pad leads to its own station on the island (25 stations).
+  const BUNKER = { floorY: -60, hallX: 90, hallZ: 60, hallH: 18, tunnelStartX: -430, trainStopX: 60, count: 5, padRowZ: 46, padXs: [-60, -30, 0, 30, 60], centers: [-320, -160, 0, 160, 320] }; // centers = world z of each hall (x = 0)
+  // where a player stands (local to the hall) when they step off the train
+  function bunkerSpawn(rnd) { const side = rnd() < 0.5 ? -1 : 1; return [-80 + rnd() * 88, side * (8 + rnd() * 30)]; }
 
   // ---- flat building pads (huts, towns) blended into the hills ----
   const PAD_CELL = 64, padGrid = new Map();
@@ -103,9 +104,28 @@
       }
   }
   for (const t of TOWNS) addPad(t.x, t.z, 24, 28);
-  addPad(0, 0, 46, 34); // flat ground around the bunker lift building
   if (CASTLE) addPad(CASTLE.x, CASTLE.z, 112, 50, 3.5); // raised plateau under the castle
   for (const s of HUT_SITES) addPad(s[0], s[1], 12, 15);
+
+  // ---- 25 teleport stations on the island (flat, dry, away from towns/huts/the castle and each other) ----
+  const STATIONS = (() => {
+    const rnd = mulberry32(777), out = [], lim = 106 * MAP_SCALE - 90;
+    for (let gap = 150; out.length < 25 && gap > 40; gap -= 15) {
+      for (let tries = 0; tries < 6000 && out.length < 25; tries++) {
+        const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * lim * 0.8, x = Math.sin(a) * r, z = Math.cos(a) * r, h = baseH(x, z);
+        if (h < 0.4 || h > 5) continue;
+        if (LAKES.some(l => Math.hypot(x - l.x, z - l.z) < l.r * 1.7 + 12)) continue;
+        if (TOWNS.some(t => Math.hypot(x - t.x, z - t.z) < 75)) continue;
+        if (HUT_SITES.some(q => Math.hypot(q[0] - x, q[1] - z) < 40)) continue;
+        if (CASTLE && Math.hypot(x - CASTLE.x, z - CASTLE.z) < CASTLE_HALF + 60) continue;
+        if (out.some(o => Math.hypot(o[0] - x, o[1] - z) < gap)) continue;
+        out.push([Math.round(x * 10) / 10, Math.round(z * 10) / 10]);
+      }
+    }
+    out.sort((p, q) => Math.atan2(p[0], p[1]) - Math.atan2(q[0], q[1]));
+    return out; // station s belongs to bunker (s % 5), pad (floor(s / 5)); sorted by angle so each bunker's 5 stations are spread around the island
+  })();
+  for (const p of STATIONS) addPad(p[0], p[1], 9, 12);
 
   function H(x, z) {
     let h = baseH(x, z);
@@ -128,5 +148,5 @@
     return h;
   }
   const isWater = (x, z) => H(x, z) < WATER_Y;
-  return { MAP_SCALE, WATER_Y, HUT_SITES, TOWNS, LAKES, CASTLE, BUNKER, bunkerSpawn, ice, H, isWater, mulberry32 };
+  return { MAP_SCALE, WATER_Y, HUT_SITES, TOWNS, LAKES, CASTLE, BUNKER, STATIONS, bunkerSpawn, ice, H, isWater, mulberry32 };
 });

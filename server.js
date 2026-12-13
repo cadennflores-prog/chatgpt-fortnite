@@ -583,7 +583,7 @@ function launchMatch(S) {
   for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
   const spawn = k => { const a = base + (slots[k] / total) * Math.PI * 2 + (Math.random() - 0.5) * 0.25, r = 47 * MAP_SCALE + Math.random() * 27 * MAP_SCALE; return [Math.sin(a) * r, Math.cos(a) * r]; };
   list.forEach((c, i) => {
-    spawn(i); const [x, z] = T.bunkerSpawn(Math.random); // humans start in the underground station hall; bots stay on the surface ring
+    spawn(i); const bk = Math.floor(Math.random() * T.BUNKER.count), [lx, lz] = T.bunkerSpawn(Math.random), x = lx, z = T.BUNKER.centers[bk] + lz; // humans start in the underground station hall; bots stay on the surface ring
     Object.assign(c, { under: 1, protectUntil: 0, ranked: false, place: 0, match: m, state: 'playing', alive: true, hp: 100, sh: 50, kills: 0, x, z, yaw: 0, flags: 4, lastSt: m.t0, lastShot: 0, violations: 0, skin: c.pref >= 0 ? c.pref : 1 + (i % (SKIN_COUNT - 1)) });
     m.players.set(c.id, c);
   });
@@ -617,6 +617,8 @@ function onState(c, m, now) {
   if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(yaw)) return;
   const dt = clamp((now - c.lastSt) / 1000, 0.02, 1.5);
   c.lastSt = now;
+  const goingUp = c.under && !(((m.f | 0) & 4)) && T.STATIONS.some(p => Math.hypot(p[0] - x, p[1] - z) < 9); // teleport pad -> station: the only allowed big jump
+  if (goingUp) { c.x = x; c.z = z; c.vx = 0; c.vz = 0; }
   const dx = x - c.x, dz = z - c.z, dist = Math.hypot(dx, dz), maxD = MAX_SPEED * 1.2 * dt + 1.5;
   let nx = x, nz = z;
   if (dist > maxD) { // moving faster than possible: clamp and tell the client where it really is
