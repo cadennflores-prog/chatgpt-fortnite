@@ -563,7 +563,7 @@ function rankMpText(r){const t=rankTier(r.rp);return '<br><b>Ranked online: plac
 function rankedMpRefresh(){const rp=SOC.rp|0,t=rankTier(rp);rankedMpBtn.textContent=SOC.user?'RANKED ONLINE · '+t[0]+' · '+rp+' RP':'RANKED ONLINE'}
 function startRanked(){ranked=true;startMatch()}
 rankedBtn.addEventListener('click',startRanked);rankedRefresh();
-function startMatch(){if(gameOver){location.reload();return;}started=true;rankedBtn.style.display='none';gameOver=false;paused=false;overlay.style.display='none';mpBtn.style.display='none';rankedMpBtn.style.display='none';mpName.style.display='none';shopBtn.style.display='none';document.body.classList.toggle('mobile-playing',mobileMode);document.querySelector('#mobileControls').style.display=mobileMode?'block':'none';if(mobileMode){showToast('GOOD LUCK — SURVIVE THE DROP');}else{showToast('MOVE YOUR MOUSE TO LOOK — CLICK THE ARENA IF NEEDED');requestMouseLook();}}
+function startMatch(){if(gameOver){location.reload();return;}started=true;rankedBtn.style.display='none';gameOver=false;paused=false;overlay.style.display='none';mpBtn.style.display='none';rankedMpBtn.style.display='none';mpName.style.display='none';shopBtn.style.display='none';warBtn.style.display='none';document.body.classList.toggle('mobile-playing',mobileMode);document.querySelector('#mobileControls').style.display=mobileMode?'block':'none';if(mobileMode){showToast('GOOD LUCK — SURVIVE THE DROP');}else{showToast('MOVE YOUR MOUSE TO LOOK — CLICK THE ARENA IF NEEDED');requestMouseLook();}}
 startBtn.addEventListener('click',startMatch);
 document.addEventListener('pointerlockchange',()=>{
  const locked=document.pointerLockElement===canvas;
@@ -851,7 +851,7 @@ const cameraForwardFlatScratch=new THREE.Vector3(),cameraDesiredScratch=new THRE
 function updateCamera(dt){if(firstPersonUpdate(dt))return;const forward=cameraForwardFlatScratch.set(Math.sin(camYaw),0,-Math.cos(camYaw));const desired=cameraDesiredScratch.copy(player.pos).addScaledVector(forward,-8.5);desired.y+=3.9;camera.position.lerp(desired,1-Math.exp(-dt*7));const target=cameraTargetScratch.copy(player.pos);target.y+=1.55;target.addScaledVector(cameraForward(),12);camera.lookAt(target);}
 function updateHUD(){hud.hp.textContent=Math.max(0,Math.ceil(player.health));hud.shield.textContent=Math.max(0,Math.ceil(player.shield));hud.hpBar.style.width=THREE.MathUtils.clamp(player.health,0,100)+'%';hud.shieldBar.style.width=THREE.MathUtils.clamp(player.shield,0,100)+'%';hud.ammo.textContent=player.ammo;hud.kills.textContent=player.kills;let alive=1;for(const b of bots)if(b.alive)alive++;hud.remaining.textContent=MP.active?MP.aliveCount:alive;hud.zone.textContent=Math.hypot(player.pos.x,player.pos.z)>zone.radius?'⚠ OUTSIDE STORM':'SAFE ZONE';}
 function drawMinimap(){const c=mctx,w=304,h=304,scale=MINIMAP_WORLD_SCALE;c.clearRect(0,0,w,h);c.fillStyle='#0b1e2b';c.fillRect(0,0,w,h);c.strokeStyle='#ffffff35';c.lineWidth=2;c.beginPath();c.arc(152,152,PLAYABLE_EDGE*scale,0,Math.PI*2);c.stroke();c.strokeStyle='#70e8ff';c.lineWidth=3;c.beginPath();c.arc(152,152,zone.radius*scale,0,Math.PI*2);c.stroke();c.fillStyle='#ff7777';for(const b of bots)if(b.alive){c.beginPath();c.arc(152+b.pos.x*scale,152+b.pos.z*scale,3.4,0,Math.PI*2);c.fill()}if(MP.active){c.fillStyle='#ff7777';for(const r of MP.players.values()){c.beginPath();c.arc(152+r.x*scale,152+r.z*scale,3.4,0,Math.PI*2);c.fill()}}c.fillStyle='#fff';c.beginPath();c.arc(152+player.pos.x*scale,152+player.pos.z*scale,5,0,Math.PI*2);c.fill();}
-function endMatch(won,msg){const earned=shopAward(won),rk=ranked&&!MP.active?rankedAward(won):(MP.ranked&&MP.rankRes?rankMpText(MP.rankRes):'');gameOver=true;started=false;document.body.classList.remove('mobile-playing');document.querySelector('#mobileControls').style.display='none';document.exitPointerLock?.();overlay.style.display='grid';document.querySelector('.eyebrow').textContent=won?'CHAMPION':'MATCH OVER';document.querySelector('h1').innerHTML=won?'VICTORY<br><span>ROYALE</span>':'GAME<br><span>OVER</span>';subtitle.innerHTML=(msg||(won?'You survived the drop and cleared the arena.':'The arena got the better of you this time.'))+'<br><b>Eliminations: '+player.kills+'</b><br><b>+'+earned+' coins</b> · total '+shop.coins+rk;startBtn.textContent='PLAY AGAIN';startBtn.style.display='inline-block';rankedBtn.style.display='none';mpBtn.style.display='none';rankedMpBtn.style.display='none';mpName.style.display='none';mpLobby.style.display='none';shopBtn.style.display='none';}
+function endMatch(won,msg){const earned=shopAward(won),wx=warAward(won),rk=ranked&&!MP.active?rankedAward(won):(MP.ranked&&MP.rankRes?rankMpText(MP.rankRes):'');gameOver=true;started=false;document.body.classList.remove('mobile-playing');document.querySelector('#mobileControls').style.display='none';document.exitPointerLock?.();overlay.style.display='grid';document.querySelector('.eyebrow').textContent=won?'CHAMPION':'MATCH OVER';document.querySelector('h1').innerHTML=won?'VICTORY<br><span>ROYALE</span>':'GAME<br><span>OVER</span>';subtitle.innerHTML=(msg||(won?'You survived the drop and cleared the arena.':'The arena got the better of you this time.'))+'<br><b>Eliminations: '+player.kills+'</b><br><b>+'+earned+' coins</b> · total '+shop.coins+rk+wx;startBtn.textContent='PLAY AGAIN';startBtn.style.display='inline-block';rankedBtn.style.display='none';mpBtn.style.display='none';rankedMpBtn.style.display='none';mpName.style.display='none';mpLobby.style.display='none';shopBtn.style.display='none';warBtn.style.display='none';}
 
 // ======================= SKIN SHOP =======================
 // Coins are earned by playing and saved in this browser (localStorage). Skins are cosmetic only.
@@ -866,7 +866,7 @@ try{
 }catch(err){}
 function shopSave(){try{localStorage.setItem('dropzoneCoins',String(shop.coins));localStorage.setItem('dropzoneOwned',JSON.stringify([...shop.owned]));localStorage.setItem('dropzoneSkin',String(shop.equipped))}catch(e){}}
 shopSave();
-const shopBtn=document.querySelector('#shopBtn'),shopBadge=document.querySelector('#shopBadge'),shopPanel=document.querySelector('#shopPanel'),shopCoins=document.querySelector('#shopCoins'),skinGrid=document.querySelector('#skinGrid'),shopMsg=document.querySelector('#shopMsg');
+const warBtn=document.querySelector('#warBtn'),shopBtn=document.querySelector('#shopBtn'),shopBadge=document.querySelector('#shopBadge'),shopPanel=document.querySelector('#shopPanel'),shopCoins=document.querySelector('#shopCoins'),skinGrid=document.querySelector('#skinGrid'),shopMsg=document.querySelector('#shopMsg');
 const MAX_COINS_PER_MATCH=100;
 function shopAward(won){const earned=Math.min(MAX_COINS_PER_MATCH,20+player.kills*10+(won?100:0));shop.coins+=earned;shopSave();shopBadge.textContent=shop.coins;return earned}
 const hexCss=n=>'#'+n.toString(16).padStart(6,'0');
@@ -910,6 +910,57 @@ function shopBuy(i){
  shop.coins-=price;shop.owned.add(i);shop.equipped=i;setPlayerSkin(i);shopSave();shopMessage('Unlocked and equipped '+SKINS[i].name+'!');renderShop();
 }
 function closeShop(){shopPanel.style.display='none'}
+
+// ======================= WARPASS (battle pass) =======================
+// Buy it once you have reached 1000 ranked points (solo or online ladder; the points are NOT spent). Then every match earns War XP
+// (ranked matches earn 1.5x). Each of the 20 tiers needs 100 XP and has a reward you claim yourself: coins and two exclusive-feel skins.
+const WAR_COST_RP=1000,WAR_TIERS=20,WAR_XP_PER_TIER=100;
+const WAR_REWARDS=Array.from({length:WAR_TIERS},(_,i)=>{const t=i+1;if(t===10)return{skin:10};if(t===20)return{skin:19};return{coins:t%5===0?200:60+Math.floor(t/5)*10}});
+const war={owned:false,xp:0,claimed:new Set()};
+try{war.owned=localStorage.getItem('dropzoneWarpass')==='1';war.xp=Math.max(0,parseInt(localStorage.getItem('dropzoneWarXp')||'0',10)||0);const c=JSON.parse(localStorage.getItem('dropzoneWarClaimed')||'[]');if(Array.isArray(c))for(const t of c)if(Number.isInteger(t)&&t>=1&&t<=WAR_TIERS)war.claimed.add(t)}catch(e){}
+function warSave(){try{localStorage.setItem('dropzoneWarpass',war.owned?'1':'0');localStorage.setItem('dropzoneWarXp',String(war.xp));localStorage.setItem('dropzoneWarClaimed',JSON.stringify([...war.claimed]))}catch(e){}}
+const warPanel=document.querySelector('#warPanel'),warBody=document.querySelector('#warBody'),warMsg=document.querySelector('#warMsg');
+const warRP=()=>Math.max(SOC.rp|0,rankRP|0),warTier=()=>Math.min(WAR_TIERS,Math.floor(war.xp/WAR_XP_PER_TIER));
+function warRefreshBtn(){warBtn.textContent=war.owned?'⚔ WARPASS · TIER '+warTier():'⚔ WARPASS · 🔒'}
+function warAward(won){ // War XP after a match (only for owners): 30 + 10 per elimination + 100 for a win, x1.5 in ranked
+ if(!war.owned)return '';
+ const rankedMatch=MP.active?!!MP.ranked:!!ranked,xp=Math.round((30+player.kills*10+(won?100:0))*(rankedMatch?1.5:1)),before=warTier();
+ war.xp=Math.min(WAR_TIERS*WAR_XP_PER_TIER,war.xp+xp);warSave();warRefreshBtn();
+ const after=warTier();return '<br><b>WarPass: +'+xp+' XP</b>'+(after>before?' · reached tier '+after+'! Claim it in WARPASS':'')}
+function warMessage(t,ok=true){warMsg.textContent=t;warMsg.style.color=ok?'#7dffb0':'#ffb36b'}
+function warClaim(t){
+ if(!war.owned||war.claimed.has(t)||t>warTier())return false;
+ const r=WAR_REWARDS[t-1];war.claimed.add(t);
+ if(r.skin!==undefined&&!shop.owned.has(r.skin)){shop.owned.add(r.skin)}else if(r.skin!==undefined)shop.coins+=300;else shop.coins+=r.coins;
+ shopSave();warSave();shopBadge.textContent=shop.coins;return true}
+function warRender(){
+ warRefreshBtn();
+ if(!war.owned){
+  const rp=warRP(),ok=rp>=WAR_COST_RP,pct=Math.min(100,Math.round(rp/WAR_COST_RP*100));
+  warBody.innerHTML='<p class="shopHint">The WarPass is a battle pass with <b>'+WAR_TIERS+' reward tiers</b> (coins and two skins). Earn War XP from every match, <b>1.5x in ranked</b>.</p>'
+   +'<div class="warLock"><div class="warLockTop"><b>'+(ok?'UNLOCKED: READY TO BUY':'LOCKED')+'</b><span>'+rp+' / '+WAR_COST_RP+' RANKED POINTS</span></div><div class="bar"><div class="fill blue" style="width:'+pct+'%"></div></div>'
+   +'<p class="shopHint">Your points count from RANKED ONLINE or RANKED VS BOTS (whichever is higher). Buying does not spend them.</p>'
+   +'<button class="doneSettings" id="warBuy"'+(ok?'':' disabled')+'>'+(ok?'BUY WARPASS':'NEED '+(WAR_COST_RP-rp)+' MORE RANKED POINTS')+'</button></div>'
+   +'<div class="warGrid warPreview">'+WAR_REWARDS.map((r,i)=>warCell(i+1,false)).join('')+'</div>';
+  const b=document.querySelector('#warBuy');if(b)b.addEventListener('click',()=>{if(warRP()<WAR_COST_RP)return;war.owned=true;warSave();warMessage('WarPass unlocked! Play matches to earn War XP.');warRender()});
+  return}
+ const t=warTier(),into=t>=WAR_TIERS?WAR_XP_PER_TIER:war.xp%WAR_XP_PER_TIER,can=[];for(let i=1;i<=t;i++)if(!war.claimed.has(i))can.push(i);
+ warBody.innerHTML='<div class="warTop"><div><b class="warTier">TIER '+t+'</b><span> / '+WAR_TIERS+'</span></div><span>'+(t>=WAR_TIERS?'MAX TIER':into+' / '+WAR_XP_PER_TIER+' XP to next')+'</span></div>'
+  +'<div class="bar"><div class="fill blue" style="width:'+Math.round(into/WAR_XP_PER_TIER*100)+'%"></div></div>'
+  +'<button class="doneSettings" id="warClaimAll"'+(can.length?'':' disabled')+'>'+(can.length?'CLAIM ALL ('+can.length+')':'NOTHING TO CLAIM')+'</button>'
+  +'<div class="warGrid">'+WAR_REWARDS.map((r,i)=>warCell(i+1,true)).join('')+'</div>';
+ document.querySelector('#warClaimAll').addEventListener('click',()=>{let n=0;for(const x of can)if(warClaim(x))n++;warMessage(n?'Claimed '+n+' reward'+(n>1?'s':'')+'.':'');warRender()});
+ for(const b of warBody.querySelectorAll('[data-claim]'))b.addEventListener('click',()=>{if(warClaim(Number(b.dataset.claim)))warMessage('Reward claimed!');warRender()})}
+function warCell(t,owned){
+ const r=WAR_REWARDS[t-1],reached=owned&&t<=warTier(),done=owned&&war.claimed.has(t);
+ const label=r.skin!==undefined?'🎖 '+SKINS[r.skin].name:'🪙 '+r.coins;
+ return '<div class="warCell'+(reached?' reached':'')+(done?' done':'')+'"><small>TIER '+t+'</small><b>'+label+'</b>'+(owned?(done?'<em>CLAIMED</em>':reached?'<button data-claim="'+t+'">CLAIM</button>':'<em>🔒</em>'):'')+'</div>'}
+function closeWar(){warPanel.style.display='none'}
+warBtn.addEventListener('click',()=>{warMessage('');warRender();warPanel.style.display='grid'});
+document.querySelector('#closeWar').addEventListener('click',closeWar);document.querySelector('#doneWar').addEventListener('click',closeWar);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&warPanel.style.display==='grid')closeWar()});
+warRefreshBtn();
+
 shopBtn.addEventListener('click',()=>{shopMessage('');renderShop();shopPanel.style.display='grid'});
 document.querySelector('#closeShop').addEventListener('click',closeShop);document.querySelector('#doneShop').addEventListener('click',closeShop);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&shopPanel.style.display==='grid')closeShop()});
@@ -943,14 +994,14 @@ function mpVoteUi(){voteYes.classList.toggle('is-on',MP.vote===true);voteNo.clas
 function mpCastVote(v){MP.vote=MP.vote===v?null:v;mpSend({t:'vote',v:MP.vote});mpVoteUi()}
 function mpVoteTally(m){voteTally.textContent='YES '+(m.yb|0)+' · NO '+(m.nb|0)+(m.bots?' · BOTS ON':'')}
 voteYes.addEventListener('click',()=>mpCastVote(true));voteNo.addEventListener('click',()=>mpCastVote(false));
-function mpShowMenu(){lobbyOthersClear();try{socRender()}catch(e){}mpLobby.style.display='none';mpLeave.textContent='LEAVE LOBBY';startBtn.style.display='inline-block';rankedBtn.style.display='block';mpBtn.style.display='block';rankedMpBtn.style.display='block';mpName.style.display='block';shopBtn.style.display='block'}
+function mpShowMenu(){lobbyOthersClear();try{socRender()}catch(e){}mpLobby.style.display='none';mpLeave.textContent='LEAVE LOBBY';startBtn.style.display='inline-block';rankedBtn.style.display='block';mpBtn.style.display='block';rankedMpBtn.style.display='block';mpName.style.display='block';shopBtn.style.display='block';warBtn.style.display='block'}
 function mpFail(text){MP.ws=null;lobbyOthersClear();try{socRender()}catch(e){}mpStatus.textContent=text;mpLeave.textContent='BACK'}
 function mpJoin(rk){
  if(MP.ws||started)return;
  rk=rk===true;MP.ranked=rk;MP.rankedPending=rk;MP.rankRes=null;
  if(rk&&!SOC.user){fpPanel.classList.add('open');socMsg('Ranked needs a username: claim one here first.',false);return}
  try{localStorage.setItem('dropzoneName',mpName.value)}catch(e){}
- startBtn.style.display='none';rankedBtn.style.display='none';mpBtn.style.display='none';rankedMpBtn.style.display='none';mpName.style.display='none';shopBtn.style.display='none';mpLobby.style.display='block';
+ startBtn.style.display='none';rankedBtn.style.display='none';mpBtn.style.display='none';rankedMpBtn.style.display='none';mpName.style.display='none';shopBtn.style.display='none';warBtn.style.display='none';mpLobby.style.display='block';
  mpStatus.textContent='Connecting to server…';MP.vote=null;mpVoteUi();mpVoteTally({});
  const help='Could not reach the multiplayer server. Locally: run "node server.js" and open http://localhost:8080. Online: the game server must run on a Node host (not Vercel) and MP_SERVER_URL in game.js must point to it.';
  if(!MP_SERVER_URL&&(location.protocol==='file:'||!location.host)){mpFail(help);return}

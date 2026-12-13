@@ -272,3 +272,18 @@ body.lobbyMode #inviteBox.show{display:flex;align-items:center;gap:10px;position
 /* ranked online */
 #rankedMpBtn{margin:10px auto 0;background:linear-gradient(90deg,#7b5cff,#ff5a8a);color:#fff;border:1px solid #ffffff55;box-shadow:0 8px 28px #7b5cff55;letter-spacing:.12em;font-size:14px}
 .s-rlobby{background:#b04bff}
+
+/* WarPass */
+#warPanel{display:none;position:fixed;inset:0;z-index:10;place-items:center;padding:18px;background:rgba(2,8,16,.84);backdrop-filter:blur(9px)}
+#warBtn{background:linear-gradient(145deg,#3a2a5e,#1c1236);border-color:#b04bff66}
+.warTop{display:flex;justify-content:space-between;align-items:baseline;margin:10px 0 6px;color:#abc2d4;font-size:12px;font-weight:800;letter-spacing:.06em}
+.warTier{font-size:26px;color:#fff;letter-spacing:.08em}
+.warLock{margin:14px 0;padding:14px;border:1px solid #ffffff24;border-radius:14px;background:#0718278c}
+.warLockTop{display:flex;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:12px;letter-spacing:.08em;color:#cfe6f4;flex-wrap:wrap}
+#warBody .doneSettings{margin-top:12px}#warBody .doneSettings:disabled{opacity:.5;cursor:default;filter:none;transform:none}
+.warGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:9px;margin:14px 0 16px}
+.warCell{padding:10px 8px;border:1px solid #ffffff22;border-radius:12px;background:#0718278c;text-align:center;font-size:12px;display:flex;flex-direction:column;gap:5px;align-items:center}
+.warCell small{font-size:9px;letter-spacing:.18em;color:#8ea9bb;font-weight:900}.warCell b{color:#fff;font-size:12px}.warCell em{font-style:normal;font-size:10px;letter-spacing:.12em;color:#8ea9bb}
+.warCell.reached{border-color:#2fd47a99;box-shadow:0 0 0 2px #2fd47a22}.warCell.done{opacity:.6}
+.warCell button{width:auto;margin:0;padding:6px 12px;font-size:11px;letter-spacing:.1em;box-shadow:none;background:linear-gradient(90deg,#2fd47a,#8dffae);color:#032}
+.warPreview{opacity:.75}

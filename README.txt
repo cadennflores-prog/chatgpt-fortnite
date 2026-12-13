@@ -290,3 +290,12 @@ RANKED ONLINE UPDATE (redeploy server.js, game.js, index.html AND style.css toge
 - Friends: a friend in a ranked lobby shows "IN RANKED LOBBY" (purple dot) and JOIN puts you in the ranked lobby. Invites sent from a ranked lobby invite the friend to the ranked lobby.
 - If game.js talks to an older server, RANKED ONLINE says the server needs to be redeployed instead of putting you in the normal lobby.
 - Known limit: two accounts played by the same person can trade wins to farm RP in a 2-player match. Raise MIN_PLAYERS for ranked if that matters.
+
+
+WARPASS UPDATE (game.js, index.html and style.css only; server.js is unchanged)
+- New WARPASS button under the SKIN SHOP button. It is a battle pass with 20 reward tiers.
+- To BUY it you need 1000 ranked points: your RANKED ONLINE points or your RANKED VS BOTS points, whichever is higher. Buying does NOT spend the points; once bought it stays unlocked.
+  The panel shows your progress (for example 640 / 1000) until you reach it.
+- After buying, every match earns War XP: 30 + 10 per elimination + 100 for a win, x1.5 in ranked matches (solo ranked or online ranked). The game-over screen shows the XP. XP is only earned once the pass is owned.
+- Each tier needs 100 XP (max tier 20 = 2000 XP). Rewards are claimed with CLAIM / CLAIM ALL: coins on most tiers (tiers 5, 15 pay 200; the others 60-90; see WAR_REWARDS), the skin "Golden Warden" on tier 10 and "Midnight Nova" on tier 20 (300 coins instead if you already own the skin).
+- Ownership, XP and claimed tiers are saved in this browser (localStorage) like coins and skins, so they are not cheat-proof. Edit WAR_COST_RP, WAR_XP_PER_TIER and WAR_REWARDS in game.js to change the pass.

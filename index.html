@@ -48,6 +48,7 @@
  <div id="mpLobby" style="display:none"><div class="lobbyTitle">ONLINE LOBBY</div><div id="mpStatus">Connecting…</div><div id="botVote" class="botVote"><div class="voteLabel">FILL EMPTY SLOTS WITH BOTS?</div><div class="voteBtns"><button id="voteYes" type="button">YES</button><button id="voteNo" type="button">NO</button></div><div id="voteTally">YES 0 · NO 0</div></div>
  <button id="mpLeave" class="secondaryBtn" type="button">LEAVE LOBBY</button></div>
  <button id="shopBtn" class="secondaryBtn" type="button">🛍 SKIN SHOP · 🪙 <span id="shopBadge">0</span></button>
+ <button id="warBtn" class="secondaryBtn" type="button">⚔ WARPASS</button>
  <button id="menuSettings" class="secondaryBtn">SETTINGS</button>
  <div class="controls" id="controlGuide"><div><b>W A S D</b> — Move</div><div><b>MOUSE</b> — Look around / aim</div><div><b>LEFT CLICK</b> — Fire</div><div><b>SHIFT</b> — Sprint</div><div><b>R</b> — Reload</div></div>
  <div class="foot" id="modeFoot">Choose PC or Mobile to see your controls.</div>
@@ -116,6 +117,16 @@
   <div id="shopMsg" class="shopMsg" role="status"></div>
   <div id="skinGrid" class="skinGrid"></div>
   <button id="doneShop" class="doneSettings">DONE</button>
+ </section>
+</div>
+<div id="warPanel" role="dialog" aria-modal="true" aria-labelledby="warTitle">
+ <section class="shopCard">
+  <button id="closeWar" class="closeSettings" aria-label="Close WarPass">×</button>
+  <div class="eyebrow">BATTLE PASS</div>
+  <h2 id="warTitle">WARPASS</h2>
+  <div id="warMsg" class="shopMsg" role="status"></div>
+  <div id="warBody"></div>
+  <button id="doneWar" class="doneSettings">DONE</button>
  </section>
 </div>
 <div id="mobileControls" aria-label="Mobile game controls">
