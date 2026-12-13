@@ -41,6 +41,7 @@
  <div class="pickLabel">CHOOSE YOUR PLATFORM</div>
  <div id="modePicker"><button id="pcMode" class="modeBtn"><span class="ico">🖥️</span>PC</button><button id="mobileMode" class="modeBtn"><span class="ico">📱</span>MOBILE</button></div>
  <button id="startBtn" style="display:none">SOLO · VS BOTS</button>
+ <button id="rankedBtn" type="button" style="display:none" title="Solo vs MUCH smarter bots. Earn rank points.">RANKED</button>
  <input id="mpName" class="mpName" type="text" maxlength="16" placeholder="YOUR NAME" autocomplete="off" spellcheck="false" aria-label="Player name" style="display:none">
  <button id="mpBtn" type="button" style="display:none">MULTIPLAYER</button>
  <div id="mpLobby" style="display:none"><div class="lobbyTitle">ONLINE LOBBY</div><div id="mpStatus">Connecting…</div><div id="botVote" class="botVote"><div class="voteLabel">FILL EMPTY SLOTS WITH BOTS?</div><div class="voteBtns"><button id="voteYes" type="button">YES</button><button id="voteNo" type="button">NO</button></div><div id="voteTally">YES 0 · NO 0</div></div>
@@ -126,6 +127,7 @@
  <div id="fpMsg" role="status"></div>
  <div id="fpList"></div>
 </div>
+<div id="inviteBox" role="alert"><span id="inviteText"></span><button id="inviteJoin" type="button">JOIN</button><button id="inviteNo" type="button" aria-label="Dismiss">✕</button></div>
 <script type="module" src="game.js"></script>
 </body>
 </html>

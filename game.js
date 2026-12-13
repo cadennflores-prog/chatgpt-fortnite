@@ -476,7 +476,7 @@ function setZoneRadius(r){zone.radius=r;if(Math.abs(r-lastZoneRenderRadius)<.08)
 
 let started=false,gameOver=false,paused=false,mouseLocked=false,everMouseLocked=false,camYaw=0,camPitch=.12,fireHeld=false,toastLeft=0,damageFlash=0,mobileMode=false;const keys={};
 const touchMove={x:0,y:0};let lookPointer=null,lastLookX=0,lastLookY=0;
-const overlay=document.querySelector('#overlay'),startBtn=document.querySelector('#startBtn'),subtitle=document.querySelector('#subtitle');
+const overlay=document.querySelector('#overlay'),startBtn=document.querySelector('#startBtn'),rankedBtn=document.querySelector('#rankedBtn'),subtitle=document.querySelector('#subtitle');
 const pcModeBtn=document.querySelector('#pcMode'),mobileModeBtn=document.querySelector('#mobileMode'),controlGuide=document.querySelector('#controlGuide');
 const settingsPanel=document.querySelector('#settingsPanel'),oldGraphicsToggle=document.querySelector('#oldGraphicsToggle'),oldGraphicsState=document.querySelector('#oldGraphicsState'),graphicsDescription=document.querySelector('#graphicsDescription');
 const performanceToggle=document.querySelector('#performanceToggle'),performanceState=document.querySelector('#performanceState'),performanceDescription=document.querySelector('#performanceDescription');
@@ -543,9 +543,24 @@ function requestMouseLook(){
   if(result&&typeof result.catch==='function')result.catch(()=>showToast('CLICK THE ARENA TO ENABLE MOUSE LOOK'));
  }catch(err){showToast('CLICK THE ARENA TO ENABLE MOUSE LOOK')}
 }
-function chooseMode(isMobile){mobileMode=isMobile;pcModeBtn.classList.toggle('selected',!isMobile);mobileModeBtn.classList.toggle('selected',isMobile);startBtn.style.display='inline-block';mpBtn.style.display='block';mpName.style.display='block';document.querySelector('#modePicker').style.display='none';controlGuide.innerHTML=isMobile?'<div><b>LEFT STICK</b> — Move</div><div><b>DRAG RIGHT SIDE</b> — Look / aim</div><div><b>FIRE</b> — Shoot</div><div><b>RUN</b> — Sprint</div><div><b>RELOAD</b> — Reload</div>':'<div><b>W A S D</b> — Move</div><div><b>MOUSE</b> — Look around / aim</div><div><b>LEFT CLICK</b> — Fire</div><div><b>SHIFT</b> — Sprint</div><div><b>R</b> — Reload</div>';document.querySelector('#modeFoot').textContent=isMobile?'Touch controls enabled · Rotate your device for the best view':'Keyboard and mouse controls enabled';updateMobileFullscreenControl();}
+function chooseMode(isMobile){mobileMode=isMobile;pcModeBtn.classList.toggle('selected',!isMobile);mobileModeBtn.classList.toggle('selected',isMobile);startBtn.style.display='inline-block';rankedBtn.style.display='block';mpBtn.style.display='block';mpName.style.display='block';document.querySelector('#modePicker').style.display='none';controlGuide.innerHTML=isMobile?'<div><b>LEFT STICK</b> — Move</div><div><b>DRAG RIGHT SIDE</b> — Look / aim</div><div><b>FIRE</b> — Shoot</div><div><b>RUN</b> — Sprint</div><div><b>RELOAD</b> — Reload</div>':'<div><b>W A S D</b> — Move</div><div><b>MOUSE</b> — Look around / aim</div><div><b>LEFT CLICK</b> — Fire</div><div><b>SHIFT</b> — Sprint</div><div><b>R</b> — Reload</div>';document.querySelector('#modeFoot').textContent=isMobile?'Touch controls enabled · Rotate your device for the best view':'Keyboard and mouse controls enabled';updateMobileFullscreenControl();}
 pcModeBtn.addEventListener('click',()=>chooseMode(false));mobileModeBtn.addEventListener('click',()=>chooseMode(true));
-function startMatch(){if(gameOver){location.reload();return;}started=true;gameOver=false;paused=false;overlay.style.display='none';mpBtn.style.display='none';mpName.style.display='none';shopBtn.style.display='none';document.body.classList.toggle('mobile-playing',mobileMode);document.querySelector('#mobileControls').style.display=mobileMode?'block':'none';if(mobileMode){showToast('GOOD LUCK — SURVIVE THE DROP');}else{showToast('MOVE YOUR MOUSE TO LOOK — CLICK THE ARENA IF NEEDED');requestMouseLook();}}
+// ---------- RANKED (solo vs much smarter bots): rank points saved in this browser ----------
+let ranked=false;
+const RANK_TIERS=[['BRONZE',0,'#cd8a54'],['SILVER',100,'#cfd8e0'],['GOLD',250,'#ffd24a'],['PLATINUM',450,'#5eead4'],['DIAMOND',700,'#7fb4ff'],['CHAMPION',1000,'#ff6b9a']];
+let rankRP=0;try{rankRP=Math.max(0,parseInt(localStorage.getItem('dropzoneRP')||'0',10)||0)}catch(e){}
+function rankTier(rp){let t=RANK_TIERS[0];for(const x of RANK_TIERS)if(rp>=x[1])t=x;return t}
+function rankedLabel(){const t=rankTier(rankRP);return 'RANKED · '+t[0]+' · '+rankRP+' RP'}
+function rankedRefresh(){rankedBtn.textContent=rankedLabel()}
+function rankedAward(won){ // placement decides the points: win +35, top 5 +15, top 15 +5, top 30 0, worse -10; +2 per elimination
+ let place=1;if(!won){place=1;for(const b of bots)if(b.alive)place++}
+ const d=(place===1?35:place<=5?15:place<=15?5:place<=30?0:-10)+player.kills*2,before=rankTier(rankRP)[0];
+ rankRP=Math.max(0,rankRP+d);try{localStorage.setItem('dropzoneRP',String(rankRP))}catch(e){}
+ const t=rankTier(rankRP),moved=t[0]!==before?(d>=0?'<br><b style="color:'+t[2]+'">PROMOTED TO '+t[0]+'!</b>':'<br><b>Demoted to '+t[0]+'</b>'):'';
+ return '<br><b>Ranked: place #'+place+' · '+(d>=0?'+':'')+d+' RP</b> · '+t[0]+' '+rankRP+' RP'+moved}
+function startRanked(){ranked=true;startMatch()}
+rankedBtn.addEventListener('click',startRanked);rankedRefresh();
+function startMatch(){if(gameOver){location.reload();return;}started=true;rankedBtn.style.display='none';gameOver=false;paused=false;overlay.style.display='none';mpBtn.style.display='none';mpName.style.display='none';shopBtn.style.display='none';document.body.classList.toggle('mobile-playing',mobileMode);document.querySelector('#mobileControls').style.display=mobileMode?'block':'none';if(mobileMode){showToast('GOOD LUCK — SURVIVE THE DROP');}else{showToast('MOVE YOUR MOUSE TO LOOK — CLICK THE ARENA IF NEEDED');requestMouseLook();}}
 startBtn.addEventListener('click',startMatch);
 document.addEventListener('pointerlockchange',()=>{
  const locked=document.pointerLockElement===canvas;
@@ -708,10 +723,11 @@ function botLOS(ax,az,bx,bz){ // same circle test the bullets use, so "no line o
  for(let i=1;i<n;i++){const t=i/n,sx=ax+dx*t,sz=az+dz*t,obs=nearbyObstacles(sx,sz);for(let k=0;k<obs.length;k++){const o=obs[k],ox=sx-o.x,oz=sz-o.z,rr=o.r*.78+.2;if(ox*ox+oz*oz<rr*rr)return false}}
  return true}
 function botInit(b){
- b.skill=.45+Math.random()*.55;b.pref=rand(14,30);b.reactT=0;b.burstLeft=0;b.shotT=0;b.shotIdx=0;b.strafeT=rand(.3,1.5);
+ b.rk=ranked;b.skill=ranked?.93+Math.random()*.07:.45+Math.random()*.55;b.pref=ranked?rand(13,22):rand(14,30);b.reactT=0;b.burstLeft=0;b.shotT=0;b.shotIdx=0;b.strafeT=rand(.3,1.5);
  b.mx=0;b.mz=0;b.lootT=rand(0,2);b.loot=null;b.wp=null;b.wpT=0;b.stuckT=0;b.chkT=rand(.2,.5);b.cpx=b.pos.x;b.cpz=b.pos.z;b.wantMove=0;
  b.los=true;b.losT=rand(0,.3);b.alertT=0;b.attacker=null}
 function botPickTarget(b){
+ if(b.rk&&player.health>0&&b.alertT<=0){const dx=b.pos.x-player.pos.x,dz=b.pos.z-player.pos.z;if(dx*dx+dz*dz<55*55&&botLOS(b.pos.x,b.pos.z,player.pos.x,player.pos.z))return player} // ranked bots hunt you first when they can see you
  if(b.alertT>0&&b.attacker&&(b.attacker===player?player.health>0:b.attacker.alive)&&b.attacker.pos.distanceTo(b.pos)<100)return b.attacker;
  const range=54*MAP_SCALE,r2=range*range;let c1=null,d1=1e9,c2=null,d2=1e9,c3=null,d3=1e9;
  const consider=(o,d)=>{if(d<d1){c3=c2;d3=d2;c2=c1;d2=d1;c1=o;d1=d}else if(d<d2){c3=c2;d3=d2;c2=o;d2=d}else if(d<d3){c3=o;d3=d}};
@@ -722,8 +738,8 @@ function botPickTarget(b){
 function botFindLoot(b,hurt){
  if(MP.active){b.loot=null;return}
  if(b.loot&&b.loot.taken)b.loot=null;
- const needHp=b.health<62,needSh=b.shield<28;if(!needHp&&!needSh){b.loot=null;return}
- const maxD=hurt?90:38;let best=null,bd=maxD*maxD;
+ const needHp=b.health<(b.rk?85:62),needSh=b.shield<(b.rk?45:28);if(!needHp&&!needSh){b.loot=null;return}
+ const maxD=hurt?90:(b.rk?60:38);let best=null,bd=maxD*maxD;
  for(const p of pickups){if(p.taken)continue;if(p.type==='health'?!needHp:p.type==='shield'?!needSh:true)continue;const dx=p.x-b.pos.x,dz=p.z-b.pos.z,d=dx*dx+dz*dz;if(d<bd){bd=d;best=p}}
  b.loot=best}
 function botNewWaypoint(b,zx,zz,zr){
@@ -746,7 +762,7 @@ function updateBots(dt){
   b.targetHold-=dt;b.alertT-=dt;
   if(!b.target||b.targetHold<=0||(b.target===player?player.health<=0:!b.target.alive)){
    const nt=botPickTarget(b);
-   if(nt!==b.target){b.reactT=rand(.25,.65)*(1.45-b.skill);b.burstLeft=0;b.losT=0}
+   if(nt!==b.target){b.reactT=rand(.25,.65)*(1.45-b.skill)*(b.rk?.35:1);b.burstLeft=0;b.losT=0}
    b.target=nt;b.targetHold=rand(.9,1.7);
   }
   const target=b.target,hurt=b.health+b.shield<38;
@@ -771,7 +787,7 @@ function updateBots(dt){
     const sw=b.los?.85:.35;b.mx+=-dir.z*b.strafe*sw;b.mz+=dir.x*b.strafe*sw;
     if(!b.los&&distance>8){b.mx+=dir.x*.9;b.mz+=dir.z*.9} // no clear shot: close in and flank around the cover
    }
-   b.strafeT-=dt;if(b.strafeT<=0){b.strafe=-b.strafe;b.strafeT=rand(.7,2.2)}
+   b.strafeT-=dt;if(b.strafeT<=0){b.strafe=-b.strafe;b.strafeT=b.rk?rand(.35,1.3):rand(.7,2.2)}
   }else if(b.loot){botSteer(b,b.loot.x,b.loot.z);speed=7.2}
   else{
    b.wpT-=dt;if(!b.wp||b.wpT<=0||Math.hypot(b.wp.x-b.pos.x,b.wp.z-b.pos.z)<4)botNewWaypoint(b,zx,zz,zr);
@@ -780,10 +796,11 @@ function updateBots(dt){
   // stuck behind a tree or building? sidestep the other way for a moment
   if(b.stuckT>0){b.stuckT-=dt;const t=b.mx;b.mx=-b.mz*b.strafe;b.mz=t*b.strafe}
   b.chkT-=dt;if(b.chkT<=0){const moved=Math.hypot(b.pos.x-b.cpx,b.pos.z-b.cpz);if(b.wantMove>.3&&moved<.8&&b.stuckT<=0){b.stuckT=.8;b.strafe=-b.strafe;b.wp=null}b.cpx=b.pos.x;b.cpz=b.pos.z;b.wantMove=0;b.chkT=.45}
+  if(b.rk)speed*=1.1; // ranked bots move a little faster
   const ml=Math.hypot(b.mx,b.mz);
   if(ml>.01){const k=speed*dt/ml;motion.set(b.mx*k,0,b.mz*k);const next=b.nextScratch.copy(b.pos).add(motion);collideWorld(next,.75);b.pos.copy(next);b.group.position.copy(b.pos);b.wantMove+=dt}
   // pick up the loot it walked onto
-  if(b.loot&&!MP.active){const p=b.loot;if(p.taken)b.loot=null;else if(Math.hypot(p.x-b.pos.x,p.z-b.pos.z)<1.8){p.taken=true;scene.remove(p.group);if(p.type==='health')b.health=Math.min(70,b.health+28);else b.shield=Math.min(50,b.shield+28);b.loot=null}}
+  if(b.loot&&!MP.active){const p=b.loot;if(p.taken)b.loot=null;else if(Math.hypot(p.x-b.pos.x,p.z-b.pos.z)<1.8){p.taken=true;scene.remove(p.group);if(p.type==='health')b.health=Math.min(b.rk?100:70,b.health+28);else b.shield=Math.min(50,b.shield+28);b.loot=null}}
   // face the target, or where it is walking
   const faceYaw=target?Math.atan2(-dir.x,-dir.z):(ml>.01?Math.atan2(-b.mx,-b.mz):b.group.rotation.y),turn=Math.atan2(Math.sin(faceYaw-b.group.rotation.y),Math.cos(faceYaw-b.group.rotation.y));
   b.group.rotation.y+=turn*Math.min(1,dt*(target?10:6));
@@ -801,13 +818,13 @@ function updateBots(dt){
     b.shotT-=dt;
     if(b.shotT<=0){
      const tv=Math.hypot(target.vx||0,target.vz||0);
-     const sigma=(.075-.055*b.skill)*(1+Math.min(1,tv/12)*.35)*(motion.lengthSq()>0?1.15:1)*(1+b.shotIdx*.18);
+     const sigma=(.075-.055*b.skill)*(b.rk?.4:1)*(1+Math.min(1,tv/12)*.35)*(motion.lengthSq()>0?(b.rk?1.05:1.15):1)*(1+b.shotIdx*(b.rk?.08:.18));
      fireBot(b,target,sigma);b.shotIdx++;b.burstLeft--;b.shotT=rand(.1,.15);
-     if(b.burstLeft<=0)b.fire=rand(1.1,2)*(1.25-.5*b.skill);
+     if(b.burstLeft<=0)b.fire=rand(1.1,2)*(1.25-.5*b.skill)*(b.rk?.55:1);
     }
    }else{
     b.fire-=dt;
-    if(b.fire<=0&&b.reactT<=0){b.burstLeft=2+(b.skill>.7?1:0)+(Math.random()<.3?1:0);b.shotIdx=0;b.shotT=0}
+    if(b.fire<=0&&b.reactT<=0){b.burstLeft=b.rk?3+(Math.random()<.5?1:0)+(Math.random()<.25?1:0):2+(b.skill>.7?1:0)+(Math.random()<.3?1:0);b.shotIdx=0;b.shotT=0}
    }
   }else if(b.burstLeft>0&&!(target&&distance<62))b.burstLeft=0;
   if(b.hitFlash>0)b.hitFlash-=dt;
@@ -831,7 +848,7 @@ const cameraForwardFlatScratch=new THREE.Vector3(),cameraDesiredScratch=new THRE
 function updateCamera(dt){if(firstPersonUpdate(dt))return;const forward=cameraForwardFlatScratch.set(Math.sin(camYaw),0,-Math.cos(camYaw));const desired=cameraDesiredScratch.copy(player.pos).addScaledVector(forward,-8.5);desired.y+=3.9;camera.position.lerp(desired,1-Math.exp(-dt*7));const target=cameraTargetScratch.copy(player.pos);target.y+=1.55;target.addScaledVector(cameraForward(),12);camera.lookAt(target);}
 function updateHUD(){hud.hp.textContent=Math.max(0,Math.ceil(player.health));hud.shield.textContent=Math.max(0,Math.ceil(player.shield));hud.hpBar.style.width=THREE.MathUtils.clamp(player.health,0,100)+'%';hud.shieldBar.style.width=THREE.MathUtils.clamp(player.shield,0,100)+'%';hud.ammo.textContent=player.ammo;hud.kills.textContent=player.kills;let alive=1;for(const b of bots)if(b.alive)alive++;hud.remaining.textContent=MP.active?MP.aliveCount:alive;hud.zone.textContent=Math.hypot(player.pos.x,player.pos.z)>zone.radius?'⚠ OUTSIDE STORM':'SAFE ZONE';}
 function drawMinimap(){const c=mctx,w=304,h=304,scale=MINIMAP_WORLD_SCALE;c.clearRect(0,0,w,h);c.fillStyle='#0b1e2b';c.fillRect(0,0,w,h);c.strokeStyle='#ffffff35';c.lineWidth=2;c.beginPath();c.arc(152,152,PLAYABLE_EDGE*scale,0,Math.PI*2);c.stroke();c.strokeStyle='#70e8ff';c.lineWidth=3;c.beginPath();c.arc(152,152,zone.radius*scale,0,Math.PI*2);c.stroke();c.fillStyle='#ff7777';for(const b of bots)if(b.alive){c.beginPath();c.arc(152+b.pos.x*scale,152+b.pos.z*scale,3.4,0,Math.PI*2);c.fill()}if(MP.active){c.fillStyle='#ff7777';for(const r of MP.players.values()){c.beginPath();c.arc(152+r.x*scale,152+r.z*scale,3.4,0,Math.PI*2);c.fill()}}c.fillStyle='#fff';c.beginPath();c.arc(152+player.pos.x*scale,152+player.pos.z*scale,5,0,Math.PI*2);c.fill();}
-function endMatch(won,msg){const earned=shopAward(won);gameOver=true;started=false;document.body.classList.remove('mobile-playing');document.querySelector('#mobileControls').style.display='none';document.exitPointerLock?.();overlay.style.display='grid';document.querySelector('.eyebrow').textContent=won?'CHAMPION':'MATCH OVER';document.querySelector('h1').innerHTML=won?'VICTORY<br><span>ROYALE</span>':'GAME<br><span>OVER</span>';subtitle.innerHTML=(msg||(won?'You survived the drop and cleared the arena.':'The arena got the better of you this time.'))+'<br><b>Eliminations: '+player.kills+'</b><br><b>+'+earned+' coins</b> · total '+shop.coins;startBtn.textContent='PLAY AGAIN';startBtn.style.display='inline-block';mpBtn.style.display='none';mpName.style.display='none';mpLobby.style.display='none';shopBtn.style.display='none';}
+function endMatch(won,msg){const earned=shopAward(won),rk=ranked&&!MP.active?rankedAward(won):'';gameOver=true;started=false;document.body.classList.remove('mobile-playing');document.querySelector('#mobileControls').style.display='none';document.exitPointerLock?.();overlay.style.display='grid';document.querySelector('.eyebrow').textContent=won?'CHAMPION':'MATCH OVER';document.querySelector('h1').innerHTML=won?'VICTORY<br><span>ROYALE</span>':'GAME<br><span>OVER</span>';subtitle.innerHTML=(msg||(won?'You survived the drop and cleared the arena.':'The arena got the better of you this time.'))+'<br><b>Eliminations: '+player.kills+'</b><br><b>+'+earned+' coins</b> · total '+shop.coins+rk;startBtn.textContent='PLAY AGAIN';startBtn.style.display='inline-block';rankedBtn.style.display='none';mpBtn.style.display='none';mpName.style.display='none';mpLobby.style.display='none';shopBtn.style.display='none';}
 
 // ======================= SKIN SHOP =======================
 // Coins are earned by playing and saved in this browser (localStorage). Skins are cosmetic only.
@@ -923,12 +940,12 @@ function mpVoteUi(){voteYes.classList.toggle('is-on',MP.vote===true);voteNo.clas
 function mpCastVote(v){MP.vote=MP.vote===v?null:v;mpSend({t:'vote',v:MP.vote});mpVoteUi()}
 function mpVoteTally(m){voteTally.textContent='YES '+(m.yb|0)+' · NO '+(m.nb|0)+(m.bots?' · BOTS ON':'')}
 voteYes.addEventListener('click',()=>mpCastVote(true));voteNo.addEventListener('click',()=>mpCastVote(false));
-function mpShowMenu(){lobbyOthersClear();try{socRender()}catch(e){}mpLobby.style.display='none';mpLeave.textContent='LEAVE LOBBY';startBtn.style.display='inline-block';mpBtn.style.display='block';mpName.style.display='block';shopBtn.style.display='block'}
+function mpShowMenu(){lobbyOthersClear();try{socRender()}catch(e){}mpLobby.style.display='none';mpLeave.textContent='LEAVE LOBBY';startBtn.style.display='inline-block';rankedBtn.style.display='block';mpBtn.style.display='block';mpName.style.display='block';shopBtn.style.display='block'}
 function mpFail(text){MP.ws=null;lobbyOthersClear();try{socRender()}catch(e){}mpStatus.textContent=text;mpLeave.textContent='BACK'}
 function mpJoin(){
  if(MP.ws||started)return;
  try{localStorage.setItem('dropzoneName',mpName.value)}catch(e){}
- startBtn.style.display='none';mpBtn.style.display='none';mpName.style.display='none';shopBtn.style.display='none';mpLobby.style.display='block';
+ startBtn.style.display='none';rankedBtn.style.display='none';mpBtn.style.display='none';mpName.style.display='none';shopBtn.style.display='none';mpLobby.style.display='block';
  mpStatus.textContent='Connecting to server…';MP.vote=null;mpVoteUi();mpVoteTally({});
  const help='Could not reach the multiplayer server. Locally: run "node server.js" and open http://localhost:8080. Online: the game server must run on a Node host (not Vercel) and MP_SERVER_URL in game.js must point to it.';
  if(!MP_SERVER_URL&&(location.protocol==='file:'||!location.host)){mpFail(help);return}
@@ -1104,7 +1121,7 @@ setInterval(()=>{if(SOC.ws&&SOC.ok&&Date.now()-SOC.last>SOC_STALE_MS)socRevive()
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)socRevive()});
 addEventListener('online',socRevive);
 function socHandle(m){switch(m.t){
- case 'hello':if((m.v|0)<4){SOC.old=true;socDrop();socMsg('This game server is outdated: redeploy server.js to use friends.',false);socRender()}break;
+ case 'hello':if((m.v|0)<6){SOC.old=true;socDrop();socMsg('This game server is outdated: redeploy server.js to use friends.',false);socRender()}break;
  case 'auth_ok':{SOC.ok=true;SOC.retry=0;SOC.user=m.name||SOC.user;SOC.tag=m.tag||'';SOC.store=m.store||'';let seen=false;try{seen=localStorage.getItem('dropzoneSeen')==='1';localStorage.setItem('dropzoneSeen','1');localStorage.setItem('dropzoneUser',SOC.user);localStorage.setItem('dropzoneName',SOC.user)}catch(e){}mpName.value=SOC.user;mpName.readOnly=true;lobbyPlateUpdate();
   // a brand-new account for a browser that was signed in before: the server forgot the old one (or this browser lost its login token)
   if(m.fresh&&seen)socMsg('NEW ACCOUNT #'+SOC.tag+': the server no longer had your old account, so your friends were reset. Either the server lost its saved data (see the storage line above) or this browser lost its saved login.',false);else socMsg('',true);
@@ -1113,7 +1130,15 @@ function socHandle(m){switch(m.t){
  case 'friends':SOC.data=m;socRender();break;
  case 'fpick':SOC.pick=m;socMsg('',true);socRender();break;
  case 'rename_res':renameMsg.textContent=m.m||'';renameMsg.style.color=m.ok?'#7dffb0':'#ffb36b';if(m.ok){SOC.user=m.name;try{localStorage.setItem('dropzoneUser',m.name);localStorage.setItem('dropzoneName',m.name)}catch(e){}mpName.value=m.name;lobbyPlateUpdate();renameInput.value='';socRender()}break;
+ case 'invite':inviteShow(m);break;
+ case 'invite_end':if(m.id===inviteFrom)inviteHide();break;
  case 'fmsg':socMsg(m.m,m.ok);break}}
+// invite pop-up: a friend in the lobby asked you to join
+let inviteFrom='',inviteTimer=0;const inviteBox=document.querySelector('#inviteBox'),inviteText=document.querySelector('#inviteText');
+function inviteHide(){inviteFrom='';clearTimeout(inviteTimer);inviteBox.classList.remove('show')}
+function inviteShow(m){if(MP.ws||started)return;inviteFrom=m.id;inviteText.innerHTML='<b>'+mpEsc(m.n)+'</b><i class="fpTag">#'+mpEsc(m.g)+'</i> invited you to their lobby';inviteBox.classList.add('show');clearTimeout(inviteTimer);inviteTimer=setTimeout(inviteHide,60000)}
+document.querySelector('#inviteJoin').addEventListener('click',()=>{inviteHide();fpPanel.classList.remove('open');friendJoinLobby()});
+document.querySelector('#inviteNo').addEventListener('click',inviteHide);
 function socStoreLine(){ // where the server keeps friend lists: tells the player right away if saving is only temporary
  const t={remote:['#7dffb0','Saving: friends are stored in the online database.'],file:['#ffcf7a','Saving: friends are stored on the server disk only. On free hosts that disk is wiped when the server restarts or sleeps, which resets friends.'],'remote-down':['#ffb36b','Saving: the online database is unreachable, so friends are only stored temporarily. The server keeps retrying.']}[SOC.store];
  return t?'<div class="fpHint" style="color:'+t[0]+'">'+t[1]+'</div>':'';
@@ -1134,7 +1159,7 @@ function socRender(){
  if(d&&ok){
   if(d.inc.length)h+='<div class="fpSec">REQUESTS</div>'+d.inc.map(p=>'<div class="fpRow"><span class="fpName">'+who(p)+'</span><span class="fpAct">'+btn('faccept',p.id,'Accept','✓')+btn('fdecline',p.id,'Decline','✕')+'</span></div>').join('');
   h+='<div class="fpSec">FRIENDS · '+d.list.filter(f=>f.s!=='offline').length+' ONLINE</div>';
-  h+=d.list.length?d.list.map(f=>'<div class="fpRow"><span class="fpDot s-'+f.s+'"></span><span class="fpName">'+who(f)+'</span><span class="fpStat">'+sl[f.s]+'</span><span class="fpAct">'+(f.s==='lobby'&&!MP.ws&&!started&&!gameOver?btn('fjoin',f.id,'Join this lobby','JOIN'):'')+btn('fremove',f.id,'Remove','✕')+'</span></div>').join(''):'<div class="fpEmpty">No friends yet. Add someone by username above (online or offline). If several players share that name you can choose which one.</div>';
+  h+=d.list.length?d.list.map(f=>'<div class="fpRow"><span class="fpDot s-'+f.s+'"></span><span class="fpName">'+who(f)+'</span><span class="fpStat">'+sl[f.s]+'</span><span class="fpAct">'+(f.s==='lobby'&&!MP.ws&&!started&&!gameOver?btn('fjoin',f.id,'Join this lobby','JOIN'):'')+(f.s==='online'&&MP.ws&&!started?btn('finvite',f.id,'Invite to your lobby','INVITE'):'')+btn('fremove',f.id,'Remove','✕')+'</span></div>').join(''):'<div class="fpEmpty">No friends yet. Add someone by username above (online or offline). If several players share that name you can choose which one.</div>';
   if(d.out.length)h+='<div class="fpSec">SENT</div>'+d.out.map(p=>'<div class="fpRow"><span class="fpName">'+who(p)+'</span><span class="fpStat">PENDING</span><span class="fpAct">'+btn('fremove',p.id,'Cancel','✕')+'</span></div>').join('');
  }else if(!SOC.user)h+='<div class="fpEmpty">Pick a username so friends can find you. It is also your name in online matches. Other players can use the same name; your #TAG tells you apart.</div>';
  fpList.innerHTML=h;
@@ -1156,7 +1181,7 @@ fpList.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');i
  if(a==='fjoin'){fpPanel.classList.remove('open');friendJoinLobby();return}
  if(!SOC.ok||!SOC.ws)return;
  if(a==='fpick'){SOC.pick=null;socRender();SOC.ws.send(JSON.stringify({t:'fadd',id:b.dataset.id}));return}
- if(['faccept','fdecline','fremove'].includes(a))SOC.ws.send(JSON.stringify({t:a,id:b.dataset.id}))});
+ if(['faccept','fdecline','fremove','finvite'].includes(a))SOC.ws.send(JSON.stringify({t:a,id:b.dataset.id}))});
 let renameArm=0;
 function socRename(){const n=renameInput.value.trim();if(!SOC.ok||!SOC.ws)return;
  if(!USER_RE.test(n)){renameMsg.textContent='Use 3–16 letters, numbers, _ . or -';renameMsg.style.color='#ffb36b';return}

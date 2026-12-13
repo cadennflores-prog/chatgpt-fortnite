@@ -254,3 +254,20 @@ SMARTER BOTS UPDATE (redeploy server.js AND game.js together; index.html and sty
 - Bot bullets are slightly faster in solo mode (36 instead of 31 units/s, 2.3 s life) so leading works.
 - Tuning: in game.js see botInit() / updateBots() (skill range, preferred distance, burst size, fire delay); in server.js see botThink(). A lower skill range (for example 0.35 + rand * 0.35) makes bots easier.
 - Measured on the server with a scripted player: bots hit a standing player 73% of their aimed shots (was 47%) and a player zig-zagging at 8 units/s 46% (was 24%).
+
+
+LOBBY INVITE UPDATE (redeploy server.js, game.js, index.html AND style.css together)
+- Once you are in the online lobby (MULTIPLAYER), every friend who is ONLINE (not in a lobby or match) gets an INVITE button in the Friends panel.
+- The invited friend sees a banner at the top of the lobby screen: "<name>#TAG invited you to their lobby" with JOIN and dismiss buttons. JOIN takes them into the lobby.
+- Friends already in the lobby keep the JOIN button. Invites disappear automatically if you leave the lobby or the match starts; they also expire after 60 s.
+- Limits: you can only invite friends, one invite per friend every 5 s. server.js now says hello v6; an older server shows the "outdated" notice.
+
+
+RANKED UPDATE (game.js, index.html and style.css only; server.js is unchanged)
+- New RANKED button under SOLO · VS BOTS (shown after you pick PC or Mobile). It is a normal solo match against the 48 bots, but the bots are MUCH smarter:
+  skill 0.93-1.0 (normal bots are 0.45-1.0), about 3x faster reactions, aim error ~60% smaller, longer bursts (3-5 shots) with shorter pauses,
+  quicker unpredictable strafing, 10% faster movement, they heal sooner and from farther away (and up to 100 health), and they go for YOU first when they see you within 55 units.
+- Rank points (RP) are saved in this browser (localStorage). Placement decides the result: win +35, top 5 +15, top 15 +5, top 30 +0, worse -10, plus +2 per elimination. RP never drops below 0.
+- Tiers: Bronze 0, Silver 100, Gold 250, Platinum 450, Diamond 700, Champion 1000. The button shows your tier and RP; the game-over screen shows your placement, RP change and promotions.
+- Normal SOLO and online matches are unchanged. Ranks are stored only in the browser, so they are not cheat-proof.
+- To tune: botInit() sets ranked skill; search for "b.rk" in game.js for every ranked tweak.
