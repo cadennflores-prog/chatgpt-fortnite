@@ -2062,8 +2062,12 @@ function sitPose(b,on){ // real knee bend: thigh forward, boot dropped below the
  if(on){
   if(!b.shins){b.shins=[];for(let i=0;i<2;i++){const sh=new THREE.Mesh(new THREE.BoxGeometry(.2,.6,.2),rg.legs[i].children[0]?.material||bkMat.dark);sh.position.set(i?.235:-.235,.52,-.56);b.group.add(sh);b.shins.push(sh)}}
   for(let i=0;i<2;i++){const lg=rg.legs[i],boot=lg.children[2],knee=lg.children[1];if(boot){boot.position.set(0,-.572,.5);boot.rotation.x=-1.5}if(knee)knee.visible=false;b.shins[i].visible=true}
+  // the rifle is not in their hands: it hangs on the train wall beside them
+  rg.weapon.visible=false;
+  if(!b.wallGun){const g=rg.weapon.clone(true);g.visible=true;g.position.set(b.seat[0]+1.0,BY+1.75,(b.seat[1]>0?1:-1)*2.0);g.rotation.set(0,b.seat[1]>0?Math.PI/2:-Math.PI/2,Math.PI/2*0+0);g.scale.setScalar(1);trainGroup.add(g);b.wallGun=g}
  }else if(b.shins){
   for(let i=0;i<2;i++){const lg=rg.legs[i],boot=lg.children[2],knee=lg.children[1];if(boot){boot.position.set(0,-.68,-.12);boot.rotation.x=0}if(knee)knee.visible=true;b.shins[i].visible=false}
+  rg.weapon.visible=true;if(b.wallGun){trainGroup.remove(b.wallGun);b.wallGun=null}
  }
 }
 function updateIntro(dt){
@@ -2077,6 +2081,7 @@ function updateIntro(dt){
   b.group.visible=true;b.group.matrixWorldAutoUpdate=true;const sit=b.seat[3]===1;if(sit&&!b.sat){b.sat=true;sitPose(b,true)}b.group.position.set(trainGroup.position.x+b.seat[0],BY+(sit?.8:.9),BUNKER.centers[myB]+b.seat[1]);b.group.rotation.y=b.seat[2];b.group.userData.baseY=BY+(sit?.8:.9);animateCharacter(b.group,dt,0,0,0,0,0,0);
   if(sit){const rg=b.group.userData.rig,ph=b.seat[4],tt=intro.t;rg.legs[0].rotation.x=rg.legs[1].rotation.x=1.5; // sitting: thighs forward, shins hang down
    const talking=Math.sin(tt*.65+ph)>0; // they take turns talking: the speaker gestures, the other one nods
+   rg.arms[0].rotation.x=-.75;rg.arms[0].rotation.z=.18;rg.arms[1].rotation.x=-.75;rg.arms[1].rotation.z=-.18; // hands rest on the lap
    rg.torso.rotation.y=Math.sin(tt*.8+ph)*.3;rg.torso.rotation.x=talking?-.03:.08+Math.sin(tt*2.2+ph)*.04;
    if(talking){rg.arms[1].rotation.x=-1.05+Math.sin(tt*5.5+ph)*.4;rg.arms[1].rotation.z=-.4+Math.sin(tt*4.1+ph)*.25}}}
  if(p>=1)endIntro()
