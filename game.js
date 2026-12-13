@@ -76,7 +76,7 @@ function chunkCoord(value){return Math.floor((value+MAP_HALF_SIZE)/WORLD_CHUNK_S
 function chunkRoot(x,z,isDetail=false){
  const cx=chunkCoord(x),cz=chunkCoord(z),map=isDetail?detailChunks:sceneryChunks,key=cx+','+cz;
  let root=map.get(key);
- if(!root){root=new THREE.Group();root.name=(isDetail?'Detail chunk ':'World chunk ')+key;root.userData.chunkX=cx;root.userData.chunkZ=cz;map.set(key,root);(isDetail?worldDetails:scene).add(root)}
+ if(!root){root=new THREE.Group();root.name=(isDetail?'Detail chunk ':'World chunk ')+key;root.userData.chunkX=cx;root.userData.chunkZ=cz;map.set(key,root);root.userData.holder=isDetail?worldDetails:scene;root.matrixAutoUpdate=false;root.updateMatrix();root.userData.holder.add(root)}
  return root;
 }
 // Static scenery is consolidated into one InstancedMesh per geometry/material/chunk.
@@ -87,7 +87,7 @@ function addChunkedInstances(geometry,material,matrices,isDetail=false,noCast=fa
  for(const bucket of buckets.values()){
   const mesh=new THREE.InstancedMesh(geometry,material,bucket.matrices.length);
   for(let i=0;i<bucket.matrices.length;i++)mesh.setMatrixAt(i,bucket.matrices[i]);
-  mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.frustumCulled=true;
+  mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.frustumCulled=true;mesh.matrixAutoUpdate=false;mesh.updateMatrix(); // static: never recompute its matrix
   // Large scenery/building batches cast and receive daylight shadows. Small detail
   // batches (grass, bushes, crates, trim) stay shadow-free to protect mobile FPS.
   mesh.castShadow=!isDetail&&!noCast;mesh.receiveShadow=!isDetail;mesh.userData.dayShadowEligible=!isDetail;
@@ -144,7 +144,7 @@ function buildTerrainTile(tx,tz){
   uv[k*2]=(x+MAP_HALF_SIZE)/MAP_SIZE;uv[k*2+1]=(z+MAP_HALF_SIZE)/MAP_SIZE;
  }
  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('normal',new THREE.BufferAttribute(nor,3));geo.setAttribute('color',new THREE.BufferAttribute(col,3));geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));geo.setIndex(terrainIndex);geo.computeBoundingSphere();
- const mesh=new THREE.Mesh(geo,detailedGroundMat);mesh.castShadow=false;mesh.receiveShadow=true;mesh.userData.cx=x0+TILE_SIZE/2;mesh.userData.cz=z0+TILE_SIZE/2;scene.add(mesh);terrainTiles.push(mesh);
+ const mesh=new THREE.Mesh(geo,detailedGroundMat);mesh.castShadow=false;mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;mesh.updateMatrix();mesh.userData.cx=x0+TILE_SIZE/2;mesh.userData.cz=z0+TILE_SIZE/2;scene.add(mesh);terrainTiles.push(mesh);
 }
 for(let tz=0;tz<TILE_COUNT;tz++)for(let tx=0;tx<TILE_COUNT;tx++)buildTerrainTile(tx,tz);
 // Lakes: one translucent disc per lake at water level. The terrain hides it everywhere the ground is higher than the water.
@@ -620,8 +620,11 @@ function updateChunkVisibility(force=false){
  cullProjectionView.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
  worldCullFrustum.setFromProjectionMatrix(cullProjectionView);
  const tileLim=(viewRadius+95)*(viewRadius+95);for(const t of terrainTiles){const dx=t.userData.cx-player.pos.x,dz=t.userData.cz-player.pos.z;t.visible=dx*dx+dz*dz<=tileLim}
- for(const root of sceneryChunks.values())root.visible=chunkInView(root,px,pz,viewRadiusSq);
- for(const root of detailChunks.values())root.visible=chunkInView(root,px,pz,viewRadiusSq);
+ // Chunk streaming: chunks outside the load range are taken out of the scene entirely (the renderer never even walks through them);
+ // they are put back as you approach. Chunks inside the range are drawn only when they are in view.
+ const streamChunk=root=>{const keep=Math.abs(root.userData.chunkX-px)<=chunkDistance+1&&Math.abs(root.userData.chunkZ-pz)<=chunkDistance+1;if(keep){if(!root.parent)root.userData.holder.add(root);root.visible=chunkInView(root,px,pz,viewRadiusSq)}else if(root.parent)root.parent.remove(root)};
+ for(const root of sceneryChunks.values())streamChunk(root);
+ for(const root of detailChunks.values())streamChunk(root);
  // Bots outside the view distance OR camera frustum are not submitted for rendering.
  // Their lightweight combat/zone simulation continues in updateBots/updateZone.
  for(const b of bots){
