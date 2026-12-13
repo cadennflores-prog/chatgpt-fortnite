@@ -86,6 +86,12 @@
     return k;
   }
 
+  // ---- the underground bunker below the middle of the map: a station hall with a train tunnel, reached by a lift ----
+  // All of its rooms sit far below the terrain (y = floorY) and are only used by players whose "under" flag is set.
+  const BUNKER = { floorY: -60, hallX: 45, hallZ: 30, hallH: 14, tunnelStartX: -430, trainStopX: 26, liftX: 34, liftZ: 14 };
+  // where a player stands when they step off the train (random spot on one of the two platforms)
+  function bunkerSpawn(rnd) { const side = rnd() < 0.5 ? -1 : 1; return [-27 + rnd() * 46, side * (7 + rnd() * 11)]; }
+
   // ---- flat building pads (huts, towns) blended into the hills ----
   const PAD_CELL = 64, padGrid = new Map();
   function addPad(x, z, r, b, lift = 0) {
@@ -97,6 +103,7 @@
       }
   }
   for (const t of TOWNS) addPad(t.x, t.z, 24, 28);
+  addPad(0, 0, 46, 34); // flat ground around the bunker lift building
   if (CASTLE) addPad(CASTLE.x, CASTLE.z, 112, 50, 3.5); // raised plateau under the castle
   for (const s of HUT_SITES) addPad(s[0], s[1], 12, 15);
 
@@ -121,5 +128,5 @@
     return h;
   }
   const isWater = (x, z) => H(x, z) < WATER_Y;
-  return { MAP_SCALE, WATER_Y, HUT_SITES, TOWNS, LAKES, CASTLE, ice, H, isWater, mulberry32 };
+  return { MAP_SCALE, WATER_Y, HUT_SITES, TOWNS, LAKES, CASTLE, BUNKER, bunkerSpawn, ice, H, isWater, mulberry32 };
 });

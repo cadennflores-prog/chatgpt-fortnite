@@ -324,3 +324,14 @@ MAP + TRACKING UPDATE (redeploy ALL files: server.js, terrain.js (NEW), game.js,
 - Kill feed (top right) and a PLAYERS LEFT counter that pulses on every elimination.
 - After you die you spectate: A/D or the arrows switch player, ENTER (or the button) leaves. Online needs server.js v8.
 - Tuning: terrain.js baseH() (hill height), LAKES generation, MM_HALF / RADAR_WALK / RADAR_RUN in game.js.
+
+ICE CASTLE UPDATE (redeploy terrain.js, game.js, server.js together)
+- A walled Ice Castle (gate, 4 corner towers, keep with a tall spire, 18 loot pickups inside) sits on a snowy plateau a short walk from Frostgate, linked by a winding icy road. Placement is computed in terrain.js (CASTLE).
+
+TRAIN + UNDERGROUND BUNKER UPDATE
+- Every match now starts on a train. You ride (about 17 seconds, look around with the mouse, SPACE skips) through a long tunnel into an
+  underground station hall far below the middle of the map.
+- The bunker is a safe zone: no weapons, no damage, no storm. Stand on the glowing lift pad (or press E on it) to go up to the island.
+  The lift is one-way and surfaces you at the map centre, with 3 seconds of protection.
+- Online: needs the new server.js (hello v9) and terrain.js. Players spawn in the hall; bots stay on the surface ring. Old servers skip the train.
+- terrain.js now exports BUNKER and bunkerSpawn, and flattens the ground around the lift.

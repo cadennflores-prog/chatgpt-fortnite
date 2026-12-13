@@ -148,7 +148,7 @@ function onConnect(socket, ip) {
   });
   socket.on('error', () => {});
   socket.on('close', () => onDisconnect(c));
-  send(c, { t: 'hello', id: c.id, v: 8 }); // v8 = terrain heights + spectating after death (snapshots keep flowing to eliminated players), v7 = ranked online lobby + server-side rank points, v6 = lobby invites, v5 = lobby roster (names + skins + friend flags), v2 = honours the chosen skin, v3 = accounts + friends, v4 = account ids, shared names, friend picker
+  send(c, { t: 'hello', id: c.id, v: 9 }); // v9 = underground bunker start (humans spawn in the station hall, flag bit 4 = underground), v8 = terrain heights + spectating after death (snapshots keep flowing to eliminated players), v7 = ranked online lobby + server-side rank points, v6 = lobby invites, v5 = lobby roster (names + skins + friend flags), v2 = honours the chosen skin, v3 = accounts + friends, v4 = account ids, shared names, friend picker
 }
 
 function parseFrames(c) {
@@ -583,8 +583,8 @@ function launchMatch(S) {
   for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
   const spawn = k => { const a = base + (slots[k] / total) * Math.PI * 2 + (Math.random() - 0.5) * 0.25, r = 47 * MAP_SCALE + Math.random() * 27 * MAP_SCALE; return [Math.sin(a) * r, Math.cos(a) * r]; };
   list.forEach((c, i) => {
-    const [x, z] = spawn(i);
-    Object.assign(c, { ranked: false, place: 0, match: m, state: 'playing', alive: true, hp: 100, sh: 50, kills: 0, x, z, yaw: 0, flags: 0, lastSt: m.t0, lastShot: 0, violations: 0, skin: c.pref >= 0 ? c.pref : 1 + (i % (SKIN_COUNT - 1)) });
+    spawn(i); const [x, z] = T.bunkerSpawn(Math.random); // humans start in the underground station hall; bots stay on the surface ring
+    Object.assign(c, { under: 1, protectUntil: 0, ranked: false, place: 0, match: m, state: 'playing', alive: true, hp: 100, sh: 50, kills: 0, x, z, yaw: 0, flags: 4, lastSt: m.t0, lastShot: 0, violations: 0, skin: c.pref >= 0 ? c.pref : 1 + (i % (SKIN_COUNT - 1)) });
     m.players.set(c.id, c);
   });
   for (let k = 0; k < nb; k++) {
@@ -629,7 +629,8 @@ function onState(c, m, now) {
   c.vx = clamp((c.vx || 0) + ((nx - c.x) / dt - (c.vx || 0)) * 0.5, -25, 25); c.vz = clamp((c.vz || 0) + ((nz - c.z) / dt - (c.vz || 0)) * 0.5, -25, 25); // velocity, so bots can lead their shots
   c.x = nx; c.z = nz;
   c.yaw = clamp(yaw, -50, 50);
-  c.flags = (m.f | 0) & 3;
+  const wasUnder = c.under; c.under = ((m.f | 0) & 4) ? 1 : 0; if (wasUnder && !c.under) c.protectUntil = now + 3000; // surfacing gives a short grace period
+  c.flags = ((m.f | 0) & 3) | (c.under ? 4 : 0);
 }
 
 const isVec3 = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
@@ -637,6 +638,7 @@ const isVec3 = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinit
 function onShoot(c, m, now) {
   if (c.state !== 'playing' || !c.alive) return;
   if (now - c.lastShot < 80) return; // fire-rate limit (real cooldown is 115ms)
+  if (c.under) return; // the bunker is a no-weapons safe zone
   if (!isVec3(m.o) || !isVec3(m.d)) return;
   const gy = T.H(c.x, c.z);
   if (Math.hypot(m.o[0] - c.x, m.o[2] - c.z) > 8 || m.o[1] < gy - 1.5 || m.o[1] > gy + 6) return; // must start near the shooter
@@ -657,6 +659,7 @@ function onHit(c, m, now) { // sent by the VICTIM's client: "bullet (s,i) hit me
   if (c.state !== 'playing' || !c.alive) return;
   const match = c.match, sid = m.s | 0, rec = match.shots.get(sid + ':' + (m.i | 0));
   if (!rec || rec.used || sid === c.id) return;
+  if (c.under || now < (c.protectUntil || 0)) return;
   if (now - rec.t > 2200 || now - match.t0 < SPAWN_PROTECT_MS) return;
   if (pointSegDist(c.x, T.H(c.x, c.z) + 1.3, c.z, rec.o, rec.d, BULLET_SPEED * BULLET_LIFE) > 4.5) return; // bullet never went near you
   rec.used = true;
@@ -734,7 +737,7 @@ function botThink(m, b, now, dt, zr) {
     let t = null, bd = 60;
     if (b.alertT > 0 && b.attacker && b.attacker.alive && Math.hypot(b.attacker.x - b.x, b.attacker.z - b.z) < 100) t = b.attacker;
     else {
-      const consider = o => { if (o === b || !o.alive) return; const d = Math.hypot(o.x - b.x, o.z - b.z); if (d < bd) { bd = d; t = o; } };
+      const consider = o => { if (o === b || !o.alive || o.under) return; const d = Math.hypot(o.x - b.x, o.z - b.z); if (d < bd) { bd = d; t = o; } };
       for (const c of m.players.values()) consider(c);
       for (const o of m.bots.values()) consider(o);
     }
@@ -756,7 +759,7 @@ function botThink(m, b, now, dt, zr) {
     b.wt -= dt;
     if (b.wt <= 0 || Math.hypot(b.wx - b.x, b.wz - b.z) < 3) { const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * Math.max(10, zr * 0.72); b.wx = Math.sin(a) * rr; b.wz = Math.cos(a) * rr; b.wt = 8 + Math.random() * 8;
       if (b.hunter) { // hunters head for the closest human instead of wandering
-        let hp = null, hd = 1e9; for (const c of m.players.values()) { if (!c.alive) continue; const d = Math.hypot(c.x - b.x, c.z - b.z); if (d < hd) { hd = d; hp = c; } }
+        let hp = null, hd = 1e9; for (const c of m.players.values()) { if (!c.alive || c.under) continue; const d = Math.hypot(c.x - b.x, c.z - b.z); if (d < hd) { hd = d; hp = c; } }
         if (hp && hd < 260) { b.wx = hp.x + (Math.random() - 0.5) * 40; b.wz = hp.z + (Math.random() - 0.5) * 40; b.wt = 5 + Math.random() * 3; }
       } }
     dx = b.wx - b.x; dz = b.wz - b.z;
@@ -822,7 +825,7 @@ function matchTick(m) {
   m.lastTick = now;
   if (now - m.lastStorm >= 1000) {
     m.lastStorm = now;
-    for (const c of [...m.players.values(), ...m.bots.values()]) if (c.alive && Math.hypot(c.x, c.z) > zr) damage(m, c, STORM_DAMAGE, null);
+    for (const c of [...m.players.values(), ...m.bots.values()]) if (c.alive && !c.under && Math.hypot(c.x, c.z) > zr) damage(m, c, STORM_DAMAGE, null);
     if (m.ended) return;
   }
   if (m.bots.size) { botsUpdate(m, now, dt, zr); if (m.ended) return; }
