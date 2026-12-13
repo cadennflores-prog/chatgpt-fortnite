@@ -271,3 +271,10 @@ RANKED UPDATE (game.js, index.html and style.css only; server.js is unchanged)
 - Tiers: Bronze 0, Silver 100, Gold 250, Platinum 450, Diamond 700, Champion 1000. The button shows your tier and RP; the game-over screen shows your placement, RP change and promotions.
 - Normal SOLO and online matches are unchanged. Ranks are stored only in the browser, so they are not cheat-proof.
 - To tune: botInit() sets ranked skill; search for "b.rk" in game.js for every ranked tweak.
+
+
+MOBILE AIM ASSIST UPDATE (game.js and index.html only)
+- SETTINGS has a new AIM ASSIST switch, shown only in MOBILE mode (ON by default, saved in this browser).
+- While you hold FIRE, your aim is gently pulled toward an enemy that is already close to your crosshair (about 6 degrees), within 55 units and with a clear line of sight. It is deliberately weak: it will not snap to targets or aim for you.
+- It works in SOLO and RANKED matches against bots. It is off in online multiplayer so mobile players have no edge over other humans.
+- To tune: AIM_CONE (size of the assist cone), AIM_RANGE and AIM_PULL (pull strength) just above aimAssistUpdate() in game.js.

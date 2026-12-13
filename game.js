@@ -487,6 +487,7 @@ try{oldGraphics=localStorage.getItem('dropzoneOldGraphics')==='true';const saved
 function applyGraphicsMode(){worldDetails.visible=!oldGraphics;ground.material=oldGraphics?groundMat:detailedGroundMat;oldGraphicsToggle.classList.toggle('is-on',oldGraphics);oldGraphicsToggle.setAttribute('aria-pressed',String(oldGraphics));oldGraphicsState.textContent=oldGraphics?'ON':'OFF';graphicsDescription.textContent=oldGraphics?'Old graphics are active: simpler ground and no extra foliage or structure trim for a lighter look.':'Enhanced graphics are active: textured ground, extra foliage, shrubs, crates, barrels and detailed structures.';try{localStorage.setItem('dropzoneOldGraphics',String(oldGraphics))}catch(e){}}
 function updateMobileFullscreenControl(){
  mobileFullscreenRow.style.display=mobileMode?'flex':'none';
+ mobileAimRow.style.display=mobileMode?'flex':'none';
  const isFullscreen=!!(document.fullscreenElement||document.webkitFullscreenElement);
  mobileFullscreenButton.textContent=isFullscreen?'EXIT':'ENTER';
  mobileFullscreenButton.setAttribute('aria-label',isFullscreen?'Exit mobile fullscreen':'Enter mobile fullscreen');
@@ -1482,11 +1483,33 @@ function friendJoinLobby(){ // JOIN button in the friends list: enter the online
  mpJoin();
 }
 
+// ---------- MOBILE AIM ASSIST (touch only, solo/ranked vs bots): a gentle pull toward a nearby enemy while FIRE is held ----------
+let aimAssist=true;try{aimAssist=localStorage.getItem('dropzoneAimAssist')!=='0'}catch(e){}
+const mobileAimRow=document.querySelector('#mobileAimRow'),aimToggle=document.querySelector('#aimAssistToggle'),aimStateEl=document.querySelector('#aimAssistState');
+function applyAimAssist(save=true){aimToggle.classList.toggle('is-on',aimAssist);aimToggle.setAttribute('aria-pressed',String(aimAssist));aimStateEl.textContent=aimAssist?'ON':'OFF';if(save){try{localStorage.setItem('dropzoneAimAssist',aimAssist?'1':'0')}catch(e){}}}
+aimToggle.addEventListener('click',()=>{aimAssist=!aimAssist;applyAimAssist()});applyAimAssist(false);
+mobileAimRow.style.display=mobileMode?'flex':'none';
+const AIM_CONE=.11,AIM_RANGE=55,AIM_PULL=2.2,aimDirScratch=new THREE.Vector3(); // ~6 degree cone, 55 units, weak pull: helps, never snaps
+function aimAssistUpdate(dt){
+ if(!mobileMode||!aimAssist||!fireHeld||MP.active)return;
+ const d=camera.getWorldDirection(aimDirScratch),curYaw=Math.atan2(d.x,-d.z),curPitch=Math.asin(THREE.MathUtils.clamp(d.y,-1,1));
+ let bestErr=AIM_CONE,bYaw=0,bPitch=0,found=false;
+ for(const b of bots){
+  if(!b.alive)continue;
+  const dx=b.pos.x-camera.position.x,dz=b.pos.z-camera.position.z,dy=1.3-camera.position.y,hd=Math.hypot(dx,dz);
+  if(hd<2||Math.hypot(b.pos.x-player.pos.x,b.pos.z-player.pos.z)>AIM_RANGE)continue;
+  const ey=Math.atan2(Math.sin(Math.atan2(dx,-dz)-curYaw),Math.cos(Math.atan2(dx,-dz)-curYaw)),ep=Math.atan2(dy,hd)-curPitch,e=Math.hypot(ey,ep);
+  if(e<bestErr&&botLOS(player.pos.x,player.pos.z,b.pos.x,b.pos.z)){bestErr=e;bYaw=ey;bPitch=ep;found=true}
+ }
+ if(!found)return;
+ const k=Math.min(1,AIM_PULL*dt);camYaw+=bYaw*k;camPitch=THREE.MathUtils.clamp(camPitch+bPitch*k*.7,pitchMin,pitchMax);
+}
+
 function animate(){
  requestAnimationFrame(animate);
  const dt=Math.min(clock.getDelta(),.04);
  if(started&&!paused&&!gameOver){
-  updateDayNight(dt);updatePlayer(dt);updateBots(dt);rebuildBotGrid();updateBullets(dt);updatePickups(dt);if(MP.active)updateMultiplayer(dt);updateZone(dt);updateCamera(dt);
+  updateDayNight(dt);updatePlayer(dt);aimAssistUpdate(dt);updateBots(dt);rebuildBotGrid();updateBullets(dt);updatePickups(dt);if(MP.active)updateMultiplayer(dt);updateZone(dt);updateCamera(dt);
   chunkCullTimer+=dt;if(chunkCullTimer>=.24)updateChunkVisibility();
   uiAccumulator+=dt;if(uiAccumulator>=.18){updateHUD();drawMinimap();uiAccumulator=0;}
   if(toastLeft>0){toastLeft-=dt;if(toastLeft<=0)toastEl.textContent=''}
