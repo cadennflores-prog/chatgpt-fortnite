@@ -42,6 +42,7 @@ renderer.shadowMap.enabled=true;
 // Daylight shadows refresh on a short timer; they are fully disabled at night.
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
+let emergencyShadowsOff=false,emergencyLow=0; // last-resort FPS step used by the adaptive quality scaler
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9ad8ec);scene.fog=new THREE.Fog(0x9ad8ec,95*MAP_SCALE,195*MAP_SCALE);
@@ -551,7 +552,7 @@ function applyChunkDistance(save=true){
  if(save){try{localStorage.setItem('dropzoneChunkDistance',String(chunkDistance))}catch(e){}}
 }
 chunkSlider.addEventListener('input',()=>applyChunkDistance(true));
-function applyPerformanceMode(){MAX_RENDER_PIXELS=performanceMode?(coarsePointer?1650000:2650000):(coarsePointer?2100000:3500000);adaptiveQualityScale=1;lowFpsSamples=0;highFpsSamples=0;applyRenderResolution(true);const shadowExtent=(coarsePointer||performanceMode)?56:88;const sc=sun.shadow.camera;sc.left=-shadowExtent;sc.right=shadowExtent;sc.top=shadowExtent;sc.bottom=-shadowExtent;sc.updateProjectionMatrix();sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;const wantShadowType=performanceMode?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;if(renderer.shadowMap.type!==wantShadowType){renderer.shadowMap.type=wantShadowType;scene.traverse(o=>{const m=o.material;if(m){if(Array.isArray(m))m.forEach(x=>x.needsUpdate=true);else m.needsUpdate=true}})}const shadowSize=(coarsePointer||performanceMode)?512:1024;if(sun.shadow.mapSize.x!==shadowSize){sun.shadow.mapSize.set(shadowSize,shadowSize);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}sun.shadow.needsUpdate=true;}performanceToggle.classList.toggle('is-on',performanceMode);performanceToggle.setAttribute('aria-pressed',String(performanceMode));performanceState.textContent=performanceMode?'ON':'OFF';performanceDescription.textContent=performanceMode?'Performance Boost is ON: lower render pixel budget and earlier distant-bot detail reduction for smoother play.':'Performance Boost is OFF: higher render resolution and more nearby bot detail.';try{localStorage.setItem('dropzonePerformanceMode',String(performanceMode))}catch(e){}}
+function applyPerformanceMode(){MAX_RENDER_PIXELS=performanceMode?(coarsePointer?1650000:2650000):(coarsePointer?2100000:3500000);adaptiveQualityScale=1;lowFpsSamples=0;highFpsSamples=0;applyRenderResolution(true);if(!performanceMode&&emergencyShadowsOff){emergencyShadowsOff=false;renderer.shadowMap.enabled=true;sun.castShadow=true}emergencyLow=0;const shadowExtent=(coarsePointer||performanceMode)?56:88;const sc=sun.shadow.camera;sc.left=-shadowExtent;sc.right=shadowExtent;sc.top=shadowExtent;sc.bottom=-shadowExtent;sc.updateProjectionMatrix();sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;const wantShadowType=performanceMode?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;if(renderer.shadowMap.type!==wantShadowType){renderer.shadowMap.type=wantShadowType;scene.traverse(o=>{const m=o.material;if(m){if(Array.isArray(m))m.forEach(x=>x.needsUpdate=true);else m.needsUpdate=true}})}const shadowSize=(coarsePointer||performanceMode)?512:1024;if(sun.shadow.mapSize.x!==shadowSize){sun.shadow.mapSize.set(shadowSize,shadowSize);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}sun.shadow.needsUpdate=true;}performanceToggle.classList.toggle('is-on',performanceMode);performanceToggle.setAttribute('aria-pressed',String(performanceMode));performanceState.textContent=performanceMode?'ON':'OFF';performanceDescription.textContent=performanceMode?'Performance Boost is ON: lower render pixel budget and earlier distant-bot detail reduction for smoother play.':'Performance Boost is OFF: higher render resolution and more nearby bot detail.';try{localStorage.setItem('dropzonePerformanceMode',String(performanceMode))}catch(e){}}
 performanceToggle.addEventListener('click',()=>{performanceMode=!performanceMode;applyPerformanceMode()});
 mobileFullscreenButton.addEventListener('click',toggleMobileFullscreen);
 document.addEventListener('fullscreenchange',updateMobileFullscreenControl);
@@ -1617,11 +1618,15 @@ function animate(){
    if(measuredFps<50){lowFpsSamples++;highFpsSamples=0;if(lowFpsSamples>=2){adaptiveQualityScale=Math.max(.62,adaptiveQualityScale-.08);lowFpsSamples=0;applyRenderResolution();}}
    else if(measuredFps>56){highFpsSamples++;lowFpsSamples=0;if(highFpsSamples>=3){adaptiveQualityScale=Math.min(1,adaptiveQualityScale+.035);highFpsSamples=0;applyRenderResolution();}}
    else{lowFpsSamples=0;highFpsSamples=0;}
+   if(measuredFps<42&&adaptiveQualityScale<=.621)emergencyLow++;else emergencyLow=0;
+   if(emergencyLow>=3&&performanceMode&&!emergencyShadowsOff){emergencyShadowsOff=true;emergencyLow=0;renderer.shadowMap.enabled=false;sun.castShadow=false;showToast('SHADOWS OFF TO KEEP FPS SMOOTH')}
   }
   fpsFrameCount=0;fpsLastSample=fpsNow;
  }
 }
 animate();
+// Pre-compile every shader a short while after load (while you're on the menu) so the first time a bot, skin or effect appears it doesn't cause a hitch.
+setTimeout(()=>{try{if(renderer.compileAsync)renderer.compileAsync(scene,camera).catch(()=>{});else renderer.compile(scene,camera)}catch(e){}},1500);
 function handleViewportResize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();applyRenderResolution(true);}
 addEventListener('resize',handleViewportResize);
 document.addEventListener('fullscreenchange',handleViewportResize);

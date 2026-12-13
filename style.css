@@ -1,8 +1,8 @@
-:root{--cyan:#54e6ff;--glass:rgba(5,14,27,.82);--line:rgba(255,255,255,.18)}
+:root{--cyan:#54e6ff;--glass:rgba(5,14,27,.88);--line:rgba(255,255,255,.18)}
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101b29;color:#fff;font-family:Inter,system-ui,Segoe UI,Arial,sans-serif}
 #game{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none;-webkit-user-select:none;user-select:none}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:2}
-.panel{background:var(--glass);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(9px);box-shadow:0 8px 30px #0005}
+.panel{background:var(--glass);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 30px #0005}
 #fpsPanel{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:9px;padding:8px 12px;min-width:78px}#fpsValue{font-size:18px;line-height:1;font-weight:1000;color:var(--cyan);font-variant-numeric:tabular-nums;min-width:2ch;text-align:right}
 #worldTime{position:absolute;left:50%;top:56px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 11px;min-width:78px;justify-content:center}#worldTimeValue{font-size:12px;line-height:1;font-weight:1000;letter-spacing:.12em;color:#f3d69a}#worldTimeValue[data-period="night"]{color:#9fbdff}
 #stats{position:absolute;left:14px;top:14px;display:flex;gap:9px}.stat{width:142px;padding:9px 12px}.stat small,.micro{font-size:10px;color:#aec5d8;letter-spacing:.13em;font-weight:800}.number{font-size:20px;font-weight:900;line-height:1.2}.bar{height:8px;margin-top:6px;border-radius:9px;background:#ffffff21;overflow:hidden}.fill{height:100%;width:100%;border-radius:9px;transition:width .15s}.green{background:linear-gradient(90deg,#20cf78,#8dffae)}.blue{background:linear-gradient(90deg,#258bff,#80eaff)}
@@ -23,7 +23,7 @@
 /* In-game settings and graphics selector */
 #hudSettings{position:absolute;right:14px;top:102px;pointer-events:auto;padding:9px 13px;border:1px solid #ffffff55;border-radius:10px;background:#081a2bdc;color:#eafaff;font-size:11px;letter-spacing:.08em;box-shadow:0 5px 18px #0006;touch-action:manipulation}
 #menuSettings,.secondaryBtn{margin:14px auto 0;display:block;background:linear-gradient(145deg,#263e55,#12263a);color:#eafaff;border:1px solid #ffffff35;box-shadow:none;padding:11px 25px}
-#settingsPanel{display:none;position:fixed;inset:0;z-index:10;place-items:center;padding:18px;background:rgba(2,8,16,.82);backdrop-filter:blur(9px)}
+#settingsPanel{display:none;position:fixed;inset:0;z-index:10;place-items:center;padding:18px;background:rgba(2,8,16,.9)}
 .settingsCard{position:relative;width:min(460px,94vw);padding:30px;border:1px solid #ffffff35;border-radius:20px;background:linear-gradient(155deg,#172e44,#081526);box-shadow:0 25px 90px #000c;text-align:left}
 .settingsCard h2{font-size:32px;letter-spacing:.08em;margin:0;color:#fff}
 .settingsIntro{color:#abc2d4;font-size:13px;line-height:1.5;margin:10px 0 22px}
@@ -152,7 +152,7 @@ body.mobile-playing #bottom{left:50%;right:auto;transform:translateX(-50%);botto
 
 
 /* ================= SKIN SHOP ================= */
-#shopPanel{display:none;position:fixed;inset:0;z-index:10;place-items:center;padding:18px;background:rgba(2,8,16,.84);backdrop-filter:blur(9px)}
+#shopPanel{display:none;position:fixed;inset:0;z-index:10;place-items:center;padding:18px;background:rgba(2,8,16,.9)}
 .shopCard{position:relative;width:min(800px,96vw);max-height:92dvh;overflow-y:auto;overscroll-behavior:contain;padding:28px;border:1px solid #ffffff35;border-radius:20px;background:linear-gradient(155deg,#172e44,#081526);box-shadow:0 25px 90px #000c;text-align:left}
 .shopCard h2{font-size:32px;letter-spacing:.08em;margin:0;color:#fff}
 .shopTop{display:flex;align-items:center;gap:16px;margin:14px 0 6px;flex-wrap:wrap}
@@ -274,7 +274,7 @@ body.lobbyMode #inviteBox.show{display:flex;align-items:center;gap:10px;position
 .s-rlobby{background:#b04bff}
 
 /* WarPass */
-#warPanel{display:none;position:fixed;inset:0;z-index:10;place-items:center;padding:18px;background:rgba(2,8,16,.84);backdrop-filter:blur(9px)}
+#warPanel{display:none;position:fixed;inset:0;z-index:10;place-items:center;padding:18px;background:rgba(2,8,16,.9)}
 #warBtn{background:linear-gradient(145deg,#3a2a5e,#1c1236);border-color:#b04bff66}
 .warTop{display:flex;justify-content:space-between;align-items:baseline;margin:10px 0 6px;color:#abc2d4;font-size:12px;font-weight:800;letter-spacing:.06em}
 .warTier{font-size:26px;color:#fff;letter-spacing:.08em}
