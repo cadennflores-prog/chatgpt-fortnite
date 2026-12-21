@@ -37,15 +37,18 @@
     }
     async start() {
       const room = await getRoom();
-      if (!room) return this.fail();
-      try { this.r = await room.join('dz-' + (this.code || 'public')); } catch (e) { return this.fail(); }
-      this.r.onPeers(ch => this.onPeers(ch), () => this.fail());
+      if (!room) return this.fail(window.claude ? 'live rooms are not available in this view (try opening the page in its own tab on claude.ai)' : 'this page is not running inside claude.ai');
+      // Prefer a named room per code; if this view may not use named rooms, share the page's main room and
+      // keep codes apart by tagging every message with the code.
+      try { this.r = await room.join('dz-' + (this.code || 'public')); }
+      catch (e) { this.joinErr = e && e.code; this.r = room; }
+      this.r.onPeers(ch => this.onPeers(ch), e => this.fail('the room closed (' + (e && e.code || 'error') + ')'));
       this.flush();
       setTimeout(() => { this.ready = true; this.elect(); }, READY_MS);
       setInterval(() => this.housekeep(), 3000);
       document.addEventListener('visibilitychange', () => { this.hiddenAt = document.hidden ? Date.now() : 0; this.flush(); });
     }
-    fail() { this.failed = true; if (this.client) this.client._closed(); }
+    fail(why) { this.failed = true; this.why = why || 'unknown error'; RoomNet.lastError = this.why; if (this.client) this.client._closed(); }
 
     // ---------- outgoing ----------
     push(to, m, key) {
@@ -60,7 +63,7 @@
       this.out = this.out.filter(e => now - e.t < WINDOW);
       let q = this.out.map(e => [e.seq, e.to, e.m]);
       while (q.length > 1 && JSON.stringify(q).length > BUDGET) { q.shift(); this.out.shift(); }
-      this.r.presence({ dz: { v: 1, s: this.since, h: this.isHost ? 1 : 0, vis: document.hidden ? 0 : 1, q } }).catch(() => {});
+      this.r.presence({ dz: { v: 1, c: this.code, s: this.since, h: this.isHost ? 1 : 0, vis: document.hidden ? 0 : 1, q } }).catch(e => { RoomNet.lastError = 'could not publish to the room (' + (e && e.code || 'error') + ')'; });
       if (this.out.length) this.schedule(); // keep re-publishing until the window empties
     }
 
@@ -73,8 +76,9 @@
         if (c && this.isHost) { this.conns.delete(p.peer); DZHostServer.disconnect(c); }
       }
       this.elect();
-      for (const p of ch.joined.concat(ch.updated)) if (!p.sameTab) this.read(p);
+      for (const p of ch.joined.concat(ch.updated)) if (!p.sameTab && this.mine(p)) this.read(p);
     }
+    mine(p) { const d = p.presence && p.presence.dz; return !!d && (d.c || '') === this.code; }
     read(p) {
       const d = p.presence && p.presence.dz;
       if (!d || !Array.isArray(d.q)) return;
@@ -105,7 +109,7 @@
     // ---------- choosing who runs the server ----------
     elect() {
       if (!this.r) return;
-      const all = this.r.peers().filter(p => p.presence && p.presence.dz && p.kind === 'viewer');
+      const all = this.r.peers().filter(p => this.mine(p) && p.kind === 'viewer');
       const order = (a, b) => (a.presence.dz.s - b.presence.dz.s) || (a.peer < b.peer ? -1 : 1);
       const announced = all.filter(p => p.presence.dz.h === 1).sort(order);
       let h = announced[0];
@@ -138,7 +142,7 @@
       // A hidden tab gets slow timers. If the server's tab has been in the background for a while and no
       // match is running, hand the server to someone else (lobby players are moved over automatically).
       if (this.isHost && document.hidden && this.hiddenAt && Date.now() - this.hiddenAt > 20000 && !DZHostServer.busy()) {
-        const others = this.r.peers().filter(p => !p.sameTab && p.presence && p.presence.dz && p.presence.dz.vis === 1);
+        const others = this.r.peers().filter(p => !p.sameTab && this.mine(p) && p.presence.dz.vis === 1);
         if (others.length) { this.since = Date.now(); this.stepDown(); this.hostPeer = null; this.elect(); }
       }
       this.flush();
@@ -187,7 +191,7 @@
       this.onopen = this.onmessage = this.onclose = this.onerror = null;
       if (net.client) net.client._closed();
       net.client = this;
-      this.giveUp = setTimeout(() => { if (this.readyState === 0) this._closed(); }, 15000);
+      this.giveUp = setTimeout(() => { if (this.readyState === 0) { RoomNet.lastError = !net.r ? 'the room did not answer within 70 seconds' : !net.hostPeer ? 'no host was chosen' : 'the host did not answer'; this._closed(); } }, 70000);
       if (net.failed) setTimeout(() => this._closed(), 0);
       else if (net.hostPeer) this.net.toHost({ t: '_open' });
     }
@@ -236,6 +240,8 @@
   }
 
   window.RoomNet = {
+    lastError: '',
+    state(code) { const n = nets.get(cleanCode(code)); return !n ? '' : n.failed ? 'failed' : !n.r ? 'Waiting for Claude to open the room…' : !n.hostPeer ? 'In the room. Choosing a host…' : 'Host found. Connecting…'; },
     connect(code) {
       code = cleanCode(code);
       let net = nets.get(code);
@@ -246,7 +252,7 @@
     hostLabel(code) {
       const net = nets.get(cleanCode(code));
       if (!net || !net.hostPeer) return '';
-      const n = net.r ? net.r.peers().filter(p => p.presence && p.presence.dz).length : 0;
+      const n = net.r ? net.r.peers().filter(p => net.mine(p)).length : 0;
       return (net.isHost ? 'Server: running in <b>your</b> browser' : 'Server: running in another player\u2019s browser') + ' · ' + n + ' in room' + (net.code ? ' <b>' + net.code.toUpperCase() + '</b>' : '');
     }
   };

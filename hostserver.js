@@ -36,7 +36,7 @@ const lobby = new Set(), lobbyR = new Set();
 lobby.at = 0; lobbyR.at = 0; lobbyR.ranked = true;
 const matches = new Set();
 let nextId = 1, nextMatchId = 1;
-const users = new Map(), byName = new Map();
+const users = new Map(), byName = new Map(), byUser = new Map(), connections = new Map(), ipCounts = new Map();
 const pres = () => {};
 const pushFriends = () => {};
 const saveUsers = () => {};

@@ -1540,12 +1540,12 @@ function mpJoin(rk){
  try{localStorage.setItem('dropzoneName',mpName.value)}catch(e){}
  startBtn.style.display='none';rankedBtn.style.display='none';mpBtn.style.display='none';rankedMpBtn.style.display='none';mpName.style.display='none';document.getElementById('mpRoom').style.display='none';shopBtn.style.display='none';warBtn.style.display='none';mpLobby.style.display='block';
  mpStatus.textContent=window.RoomNet?'Joining the room and finding a host…':'Connecting to server…';MP.vote=null;mpVoteUi();mpVoteTally({});
- const help=window.RoomNet?'Could not join the online room. Open the game from its claude.ai link while signed in to Claude (people need to be invited to the page to play together).':'Could not reach the multiplayer server. Locally: run "node server.js" and open http://localhost:8080. Online: the game server must run on a Node host (not Vercel) and MP_SERVER_URL in game.js must point to it.';
+ const help=window.RoomNet?RoomNet.help||'Could not join the online room. Open the game from its claude.ai link while signed in to Claude (people need to be invited to the page to play together).':'Could not reach the multiplayer server. Locally: run "node server.js" and open http://localhost:8080. Online: the game server must run on a Node host (not Vercel) and MP_SERVER_URL in game.js must point to it.';
  const roomCode=(document.getElementById('mpRoom')||{}).value||'';
  if(!window.RoomNet&&!MP_SERVER_URL&&(location.protocol==='file:'||!location.host)){mpFail(help);return}
  let ws;
  try{ws=window.RoomNet?RoomNet.connect(roomCode):new WebSocket(mpServerUrl())}catch(e){mpFail(help);return}
- MP.roomCode=roomCode;
+ MP.roomCode=roomCode;if(window.RoomNet){RoomNet.lastError='';const tick=setInterval(()=>{if(MP.ws!==ws||ws.readyState!==0){clearInterval(tick);return}const st=RoomNet.state(roomCode);if(st&&st!=='failed')mpStatus.textContent=st},500)}
  MP.ws=ws;try{socRender()}catch(e){}let opened=false;
  ws.onopen=()=>{opened=true;mpStatus.textContent='Connected. Joining lobby…';if(rk)return; // ranked waits for the server hello so an old server is detected first
   if(SOC.user)mpSend({t:'auth',name:SOC.user,token:socToken()});mpSend({t:'queue',name:mpName.value,skin:shop.equipped})};
@@ -1555,7 +1555,7 @@ function mpJoin(rk){
   if(MP.ws!==ws)return; // we closed it ourselves (leave / match end)
   MP.ws=null;
   if(MP.active&&!gameOver)endMatch(false,'Lost connection to the server.');
-  else if(!MP.active)mpFail(opened?'Disconnected from the server.':help);
+  else if(!MP.active){mpFail(opened?'Disconnected from the server.':help);if(window.RoomNet&&RoomNet.lastError)mpStatus.textContent+=' (Reason: '+RoomNet.lastError+')'}
  };
 }
 mpBtn.addEventListener('click',()=>mpJoin(false));
