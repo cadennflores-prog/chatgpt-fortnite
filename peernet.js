@@ -38,7 +38,7 @@
     constructor(code) {
       this.code = code; this.hostId = PREFIX + (code || 'public');
       this.role = null; this.peer = null; this.conns = new Map(); this.client = null; this.localConn = null;
-      this.attempts = 0; this.rehosting = false; this.failed = false; this.status = 'Looking for the room…';
+      this.attempts = 0; this.silent = 0; this.rehosting = false; this.failed = false; this.status = 'Looking for the room…';
       this.claim();
     }
     fail(why) { this.failed = true; RoomNet.lastError = why; if (this.client) this.client._closed(); }
@@ -49,8 +49,16 @@
       this.role = null; this.status = 'Checking your connection…';
       if (!(await rtcWorks())) return this.fail('this browser window cannot make direct connections. Open the game in a normal browser tab (Chrome, Edge, Firefox or Safari), not inside another app');
       this.status = 'Looking for a host…';
-      const p = new Peer(this.hostId, PEER_OPTS); this.peer = p; let opened = false;
-      p.on('open', () => { opened = true; this.becomeHost(); });
+      const p = new Peer(this.hostId, PEER_OPTS); this.peer = p; let opened = false, answered = false;
+      // No answer at all from the matchmaking service: this page is probably blocked from reaching it.
+      const quiet = setTimeout(() => {
+        if (answered || this.peer !== p) return;
+        try { p.destroy(); } catch (e) {}
+        if (++this.silent >= 3) return this.fail('could not reach the matchmaking service. If you are playing inside Claude or another app, open your website in a normal browser tab instead; otherwise your network may block it');
+        this.status = 'Still looking… (try ' + (this.silent + 1) + ' of 3)'; this.claim();
+      }, 10000);
+      p.on('open', () => { answered = true; clearTimeout(quiet); this.silent = 0; opened = true; this.becomeHost(); });
+      p.on('error', () => { answered = true; clearTimeout(quiet); });
       p.on('error', e => {
         if (this.peer !== p) return;
         if (e.type === 'unavailable-id') { p.destroy(); this.join(); }
@@ -61,7 +69,8 @@
     join() {
       this.role = 'client'; this.status = 'Host found. Connecting…';
       const p = new Peer(PEER_OPTS); this.peer = p;
-      p.on('open', () => { if (this.client) this.client._attach(); });
+      const quiet = setTimeout(() => { if (this.peer === p && !p.open) { try { p.destroy(); } catch (e) {} this.retry('timeout'); } }, 10000);
+      p.on('open', () => { clearTimeout(quiet); if (this.client) this.client._attach(); });
       p.on('error', e => {
         if (this.peer !== p) return;
         if (e.type === 'peer-unavailable') { if (this.client) this.client._hostLost(); else this.rehost(); } // the host id is still registered but its player is gone
@@ -70,7 +79,7 @@
       p.on('disconnected', () => { if (this.peer === p && !p.destroyed) setTimeout(() => { try { p.reconnect(); } catch (err) {} }, 1000); });
     }
     retry(type) {
-      if (++this.attempts > 15) return this.fail('could not reach the matchmaking service (' + type + ')');
+      if (++this.attempts > 6) return this.fail('could not reach the matchmaking service (' + type + ')');
       this.status = 'Connection trouble, retrying…';
       setTimeout(() => this.claim(), 1000 + Math.random() * 2000);
     }
