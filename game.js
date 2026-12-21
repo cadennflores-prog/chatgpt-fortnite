@@ -908,7 +908,7 @@ function requestMouseLook(){
   if(result&&typeof result.catch==='function')result.catch(()=>showToast('CLICK THE ARENA TO ENABLE MOUSE LOOK'));
  }catch(err){showToast('CLICK THE ARENA TO ENABLE MOUSE LOOK')}
 }
-function chooseMode(isMobile){mobileMode=isMobile;pcModeBtn.classList.toggle('selected',!isMobile);mobileModeBtn.classList.toggle('selected',isMobile);startBtn.style.display='inline-block';rankedBtn.style.display='block';mpBtn.style.display='block';rankedMpBtn.style.display='block';mpName.style.display='block';document.querySelector('#modePicker').style.display='none';controlGuide.innerHTML=isMobile?'<div><b>LEFT STICK</b> — Move</div><div><b>DRAG RIGHT SIDE</b> — Look / aim</div><div><b>FIRE</b> — Shoot</div><div><b>RUN</b> — Sprint</div><div><b>RELOAD</b> — Reload</div>':'<div><b>W A S D</b> — Move</div><div><b>MOUSE</b> — Look around / aim</div><div><b>LEFT CLICK</b> — Fire</div><div><b>SHIFT</b> — Sprint</div><div><b>R</b> — Reload</div>';document.querySelector('#modeFoot').textContent=isMobile?'Touch controls enabled · Rotate your device for the best view':'Keyboard and mouse controls enabled';updateMobileFullscreenControl();}
+function chooseMode(isMobile){mobileMode=isMobile;pcModeBtn.classList.toggle('selected',!isMobile);mobileModeBtn.classList.toggle('selected',isMobile);startBtn.style.display='inline-block';rankedBtn.style.display='block';mpBtn.style.display='block';rankedMpBtn.style.display='block';mpName.style.display='block';document.getElementById('mpRoom').style.display='block';document.querySelector('#modePicker').style.display='none';controlGuide.innerHTML=isMobile?'<div><b>LEFT STICK</b> — Move</div><div><b>DRAG RIGHT SIDE</b> — Look / aim</div><div><b>FIRE</b> — Shoot</div><div><b>RUN</b> — Sprint</div><div><b>RELOAD</b> — Reload</div>':'<div><b>W A S D</b> — Move</div><div><b>MOUSE</b> — Look around / aim</div><div><b>LEFT CLICK</b> — Fire</div><div><b>SHIFT</b> — Sprint</div><div><b>R</b> — Reload</div>';document.querySelector('#modeFoot').textContent=isMobile?'Touch controls enabled · Rotate your device for the best view':'Keyboard and mouse controls enabled';updateMobileFullscreenControl();}
 pcModeBtn.addEventListener('click',()=>chooseMode(false));mobileModeBtn.addEventListener('click',()=>chooseMode(true));
 // ---------- RANKED (solo vs much smarter bots): rank points saved in this browser ----------
 let ranked=false;
@@ -929,7 +929,7 @@ function rankedMpRefresh(){const rp=SOC.rp|0,t=rankTier(rp);rankedMpBtn.textCont
 function startRanked(){ranked=true;startMatch()}
 rankedBtn.addEventListener('click',startRanked);rankedRefresh();
 let matchBegun=false; // the train intro only runs for a fresh match, not when you resume from the pause menu
-function startMatch(){if(gameOver){location.reload();return;}started=true;rankedBtn.style.display='none';gameOver=false;paused=false;overlay.style.display='none';mpBtn.style.display='none';rankedMpBtn.style.display='none';mpName.style.display='none';shopBtn.style.display='none';warBtn.style.display='none';document.body.classList.toggle('mobile-playing',mobileMode);document.querySelector('#mobileControls').style.display=mobileMode?'block':'none';if(mobileMode){showToast('GOOD LUCK — SURVIVE THE DROP');}else{showToast('MOVE YOUR MOUSE TO LOOK — CLICK THE ARENA IF NEEDED');requestMouseLook();}if(!matchBegun&&(!MP.active||MP.serverV>=9)){matchBegun=true;beginIntro()}}
+function startMatch(){if(gameOver){location.reload();return;}started=true;rankedBtn.style.display='none';gameOver=false;paused=false;overlay.style.display='none';mpBtn.style.display='none';rankedMpBtn.style.display='none';mpName.style.display='none';document.getElementById('mpRoom').style.display='none';shopBtn.style.display='none';warBtn.style.display='none';document.body.classList.toggle('mobile-playing',mobileMode);document.querySelector('#mobileControls').style.display=mobileMode?'block':'none';if(mobileMode){showToast('GOOD LUCK — SURVIVE THE DROP');}else{showToast('MOVE YOUR MOUSE TO LOOK — CLICK THE ARENA IF NEEDED');requestMouseLook();}if(!matchBegun&&(!MP.active||MP.serverV>=9)){matchBegun=true;beginIntro()}}
 startBtn.addEventListener('click',startMatch);
 document.addEventListener('pointerlockchange',()=>{
  const locked=document.pointerLockElement===canvas;
@@ -1388,7 +1388,7 @@ function playerDiedSolo(){
 }
 function leaveSpectate(){const msg=MP.active?MP.deathMsg:player.deathMsg;endMatch(false,msg);if(MP.active&&MP.ws){try{MP.ws.close()}catch(e){}}}
 document.querySelector('#specPrev').addEventListener('click',()=>specCycle(-1));document.querySelector('#specNext').addEventListener('click',()=>specCycle(1));document.querySelector('#specLeave').addEventListener('click',leaveSpectate);
-function endMatch(won,msg){if(mapOpen)toggleMap(false);document.body.classList.remove('spectating');const earned=shopAward(won),wx=warAward(won),rk=ranked&&!MP.active?rankedAward(won):(MP.ranked&&MP.rankRes?rankMpText(MP.rankRes):'');gameOver=true;started=false;document.body.classList.remove('mobile-playing');document.querySelector('#mobileControls').style.display='none';document.exitPointerLock?.();overlay.style.display='grid';document.querySelector('.eyebrow').textContent=won?'CHAMPION':'MATCH OVER';document.querySelector('h1').innerHTML=won?'VICTORY<br><span>ROYALE</span>':'GAME<br><span>OVER</span>';subtitle.innerHTML=(msg||(won?'You survived the drop and cleared the arena.':'The arena got the better of you this time.'))+'<br><b>Eliminations: '+player.kills+'</b><br><b>+'+earned+' coins</b> · total '+shop.coins+rk+wx;startBtn.textContent='PLAY AGAIN';startBtn.style.display='inline-block';rankedBtn.style.display='none';mpBtn.style.display='none';rankedMpBtn.style.display='none';mpName.style.display='none';mpLobby.style.display='none';shopBtn.style.display='none';warBtn.style.display='none';}
+function endMatch(won,msg){if(mapOpen)toggleMap(false);document.body.classList.remove('spectating');const earned=shopAward(won),wx=warAward(won),rk=ranked&&!MP.active?rankedAward(won):(MP.ranked&&MP.rankRes?rankMpText(MP.rankRes):'');gameOver=true;started=false;document.body.classList.remove('mobile-playing');document.querySelector('#mobileControls').style.display='none';document.exitPointerLock?.();overlay.style.display='grid';document.querySelector('.eyebrow').textContent=won?'CHAMPION':'MATCH OVER';document.querySelector('h1').innerHTML=won?'VICTORY<br><span>ROYALE</span>':'GAME<br><span>OVER</span>';subtitle.innerHTML=(msg||(won?'You survived the drop and cleared the arena.':'The arena got the better of you this time.'))+'<br><b>Eliminations: '+player.kills+'</b><br><b>+'+earned+' coins</b> · total '+shop.coins+rk+wx;startBtn.textContent='PLAY AGAIN';startBtn.style.display='inline-block';rankedBtn.style.display='none';mpBtn.style.display='none';rankedMpBtn.style.display='none';mpName.style.display='none';document.getElementById('mpRoom').style.display='none';mpLobby.style.display='none';shopBtn.style.display='none';warBtn.style.display='none';}
 
 // ======================= SKIN SHOP =======================
 // Coins are earned by playing and saved in this browser (localStorage). Skins are cosmetic only.
@@ -1510,10 +1510,9 @@ if(shop.equipped!==0)setPlayerSkin(shop.equipped);
 // shots, draws the other players, and reports when a remote bullet hits the local player.
 // If the page is hosted somewhere that cannot run server.js (Vercel, Netlify, GitHub Pages...), put the address of
 // your separately hosted game server here, e.g. 'wss://dropzone-royale.onrender.com/ws'. Leave '' when server.js serves the page.
-const MP_SERVER_URL=''; // '' = the server that served this page (run start-server.bat). Players can also type another server address in the menu.
+const MP_SERVER_URL='wss://chatgpt-fortnite.onrender.com/ws';
 function mpServerUrl(){
  let url=MP_SERVER_URL;
- try{const sv=localStorage.getItem('dropzoneServer');if(sv)url=sv}catch(e){}
  try{const q=new URLSearchParams(location.search).get('server');if(q)url=q}catch(e){}
  if(url){if(!/^wss?:\/\//.test(url))url=(location.protocol==='https:'?'wss://':'ws://')+url;if(!/\/ws$/.test(url))url=url.replace(/\/$/,'')+'/ws';return url}
  return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws';
@@ -1522,9 +1521,6 @@ const MP={ws:null,serverV:1,active:false,me:0,players:new Map(),sid:0,sendTimer:
 const rankedMpBtn=document.querySelector('#rankedMpBtn'),mpBtn=document.querySelector('#mpBtn'),mpName=document.querySelector('#mpName'),mpLobby=document.querySelector('#mpLobby'),mpStatus=document.querySelector('#mpStatus'),mpLeave=document.querySelector('#mpLeave');
 const voteYes=document.querySelector('#voteYes'),voteNo=document.querySelector('#voteNo'),voteTally=document.querySelector('#voteTally');
 try{mpName.value=localStorage.getItem('dropzoneName')||''}catch(e){}
-{const sb=document.querySelector('#mpServer');if(sb){try{sb.value=localStorage.getItem('dropzoneServer')||''}catch(e){}
- const save=()=>{try{const v=sb.value.trim();if(v)localStorage.setItem('dropzoneServer',v);else localStorage.removeItem('dropzoneServer')}catch(e){}};sb.addEventListener('change',save);sb.addEventListener('input',save);
- const sync=()=>{sb.style.display=mpName.style.display};sync();new MutationObserver(sync).observe(mpName,{attributes:true,attributeFilter:['style']})}}
 const mpTmpOrigin=new THREE.Vector3(),mpTmpDir=new THREE.Vector3();
 const mpR=v=>Math.round(v*100)/100;
 const mpEsc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -1535,19 +1531,21 @@ function mpVoteUi(){voteYes.classList.toggle('is-on',MP.vote===true);voteNo.clas
 function mpCastVote(v){MP.vote=MP.vote===v?null:v;mpSend({t:'vote',v:MP.vote});mpVoteUi()}
 function mpVoteTally(m){voteTally.textContent='YES '+(m.yb|0)+' · NO '+(m.nb|0)+(m.bots?' · BOTS ON':'')}
 voteYes.addEventListener('click',()=>mpCastVote(true));voteNo.addEventListener('click',()=>mpCastVote(false));
-function mpShowMenu(){lobbyOthersClear();try{socRender()}catch(e){}mpLobby.style.display='none';mpLeave.textContent='LEAVE LOBBY';startBtn.style.display='inline-block';rankedBtn.style.display='block';mpBtn.style.display='block';rankedMpBtn.style.display='block';mpName.style.display='block';shopBtn.style.display='block';warBtn.style.display='block'}
+function mpShowMenu(){lobbyOthersClear();try{socRender()}catch(e){}mpLobby.style.display='none';mpLeave.textContent='LEAVE LOBBY';startBtn.style.display='inline-block';rankedBtn.style.display='block';mpBtn.style.display='block';rankedMpBtn.style.display='block';mpName.style.display='block';document.getElementById('mpRoom').style.display='block';shopBtn.style.display='block';warBtn.style.display='block'}
 function mpFail(text){MP.ws=null;lobbyOthersClear();try{socRender()}catch(e){}mpStatus.textContent=text;mpLeave.textContent='BACK'}
 function mpJoin(rk){
  if(MP.ws||started)return;
  rk=rk===true;MP.ranked=rk;MP.rankedPending=rk;MP.rankRes=null;
  if(rk&&!SOC.user){fpPanel.classList.add('open');socMsg('Ranked needs a username: claim one here first.',false);return}
  try{localStorage.setItem('dropzoneName',mpName.value)}catch(e){}
- startBtn.style.display='none';rankedBtn.style.display='none';mpBtn.style.display='none';rankedMpBtn.style.display='none';mpName.style.display='none';shopBtn.style.display='none';warBtn.style.display='none';mpLobby.style.display='block';
- mpStatus.textContent='Connecting to server…';MP.vote=null;mpVoteUi();mpVoteTally({});
- const help='Could not reach the multiplayer server. Run start-server.bat (or "node server.js") on the host PC and open the address it prints, or type that server address into the SERVER box in the menu.';
- if(!mpServerUrl()||(location.protocol==='file:'&&!/^wss?:\/\//.test(mpServerUrl()))){mpFail(help);return}
+ startBtn.style.display='none';rankedBtn.style.display='none';mpBtn.style.display='none';rankedMpBtn.style.display='none';mpName.style.display='none';document.getElementById('mpRoom').style.display='none';shopBtn.style.display='none';warBtn.style.display='none';mpLobby.style.display='block';
+ mpStatus.textContent=window.RoomNet?'Joining the room and finding a host…':'Connecting to server…';MP.vote=null;mpVoteUi();mpVoteTally({});
+ const help=window.RoomNet?'Could not join the online room. Open the game from its claude.ai link while signed in to Claude (people need to be invited to the page to play together).':'Could not reach the multiplayer server. Locally: run "node server.js" and open http://localhost:8080. Online: the game server must run on a Node host (not Vercel) and MP_SERVER_URL in game.js must point to it.';
+ const roomCode=(document.getElementById('mpRoom')||{}).value||'';
+ if(!window.RoomNet&&!MP_SERVER_URL&&(location.protocol==='file:'||!location.host)){mpFail(help);return}
  let ws;
- try{ws=new WebSocket(mpServerUrl())}catch(e){mpFail(help);return}
+ try{ws=window.RoomNet?RoomNet.connect(roomCode):new WebSocket(mpServerUrl())}catch(e){mpFail(help);return}
+ MP.roomCode=roomCode;
  MP.ws=ws;try{socRender()}catch(e){}let opened=false;
  ws.onopen=()=>{opened=true;mpStatus.textContent='Connected. Joining lobby…';if(rk)return; // ranked waits for the server hello so an old server is detected first
   if(SOC.user)mpSend({t:'auth',name:SOC.user,token:socToken()});mpSend({t:'queue',name:mpName.value,skin:shop.equipped})};
@@ -1603,7 +1601,7 @@ function mpHandle(m){
    const when=(m.in>=0?'Match starts in <b>'+m.in+'s</b>':(m.rk?'Waiting for players (need '+m.min+' to start)':'Waiting for players (need '+m.min+' to start, or vote for bots)'))+(m.bots?'<br>Bots will fill the empty slots (up to '+m.fill+' total)':'');mpVoteTally(m);
    document.querySelector('#botVote').style.display=m.rk?'none':'';document.querySelector('.lobbyTitle').textContent=m.rk?'RANKED LOBBY':'ONLINE LOBBY';
    lobbyOthersSet(m.p);const fl=(m.p||[]).filter(p=>p.f).map(p=>mpEsc(p.n));
-   mpStatus.innerHTML='<b>'+m.n+'</b> / '+m.max+' players in lobby<br>'+when+(fl.length?'<br><span style="color:#7dffb0">\u2605 Friends here: '+fl.join(', ')+'</span>':'')+(MP.serverV<5?'<br><small style="color:#ffb36b">Redeploy server.js to see the other players in your lobby.</small>':'')+(MP.serverV<2?'<br><small style="color:#ffb36b">The game server is outdated: other players will not see your skin until server.js is redeployed.</small>':'');break}
+   mpStatus.innerHTML='<b>'+m.n+'</b> / '+m.max+' players in lobby<br>'+when+(fl.length?'<br><span style="color:#7dffb0">\u2605 Friends here: '+fl.join(', ')+'</span>':'')+(window.RoomNet?'<br><small style="color:#9fd8ff">'+RoomNet.hostLabel(MP.roomCode)+'</small>':'')+(MP.serverV<5?'<br><small style="color:#ffb36b">Redeploy server.js to see the other players in your lobby.</small>':'')+(MP.serverV<2?'<br><small style="color:#ffb36b">The game server is outdated: other players will not see your skin until server.js is redeployed.</small>':'');break}
   case 'start':mpStart(m);break;
   case 'snap':
    MP.zr=m.zr;MP.aliveCount=m.a;
@@ -1711,7 +1709,7 @@ const SOC_STALE_MS=30000;
 try{SOC.user=localStorage.getItem('dropzoneUser')||''}catch(e){}
 function socToken(){let t='';try{t=localStorage.getItem('dropzoneToken')||''}catch(e){}if(!/^[0-9a-f]{32,64}$/.test(t)){const a=new Uint8Array(24);crypto.getRandomValues(a);t=[...a].map(b=>b.toString(16).padStart(2,'0')).join('');try{localStorage.setItem('dropzoneToken',t)}catch(e){}}return t}
 function socMsg(text,ok){fpMsg.textContent=text||'';fpMsg.style.color=ok?'#7dffb0':'#ffb36b'}
-function socConnect(){
+function socConnect(){if(window.RoomNet)return; // online play runs in the room: no account server
  if(!SOC.user||SOC.ws)return;let ws;try{ws=new WebSocket(mpServerUrl())}catch(e){return}
  SOC.ws=ws;SOC.last=Date.now();SOC.raw='';
  ws.onopen=()=>{SOC.last=Date.now();ws.send(JSON.stringify({t:'auth',name:SOC.user,token:socToken(),soc:1}))};

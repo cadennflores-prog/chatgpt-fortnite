@@ -320,5 +320,3 @@ body.spectating #bottom,body.spectating #tips,body.spectating #crosshair{display
 .mapLegend{margin-top:8px;font-size:11px;color:#c9d9e6;display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center}
 .mapLegend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:4px;vertical-align:-1px}
 .lgYou{background:#fff}.lgPing{border:2px solid #ff6b6b}.lgTown{background:#ffd37a}.lgSafe{border:2px solid #70e8ff;border-radius:3px!important}
-
-.mpServer{margin-top:8px;font-size:11px;letter-spacing:.04em;font-weight:700;opacity:.9}
