@@ -1510,9 +1510,10 @@ if(shop.equipped!==0)setPlayerSkin(shop.equipped);
 // shots, draws the other players, and reports when a remote bullet hits the local player.
 // If the page is hosted somewhere that cannot run server.js (Vercel, Netlify, GitHub Pages...), put the address of
 // your separately hosted game server here, e.g. 'wss://dropzone-royale.onrender.com/ws'. Leave '' when server.js serves the page.
-const MP_SERVER_URL='wss://chatgpt-fortnite.onrender.com/ws';
+const MP_SERVER_URL=''; // '' = the server that served this page (run start-server.bat). Players can also type another server address in the menu.
 function mpServerUrl(){
  let url=MP_SERVER_URL;
+ try{const sv=localStorage.getItem('dropzoneServer');if(sv)url=sv}catch(e){}
  try{const q=new URLSearchParams(location.search).get('server');if(q)url=q}catch(e){}
  if(url){if(!/^wss?:\/\//.test(url))url=(location.protocol==='https:'?'wss://':'ws://')+url;if(!/\/ws$/.test(url))url=url.replace(/\/$/,'')+'/ws';return url}
  return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws';
@@ -1521,6 +1522,9 @@ const MP={ws:null,serverV:1,active:false,me:0,players:new Map(),sid:0,sendTimer:
 const rankedMpBtn=document.querySelector('#rankedMpBtn'),mpBtn=document.querySelector('#mpBtn'),mpName=document.querySelector('#mpName'),mpLobby=document.querySelector('#mpLobby'),mpStatus=document.querySelector('#mpStatus'),mpLeave=document.querySelector('#mpLeave');
 const voteYes=document.querySelector('#voteYes'),voteNo=document.querySelector('#voteNo'),voteTally=document.querySelector('#voteTally');
 try{mpName.value=localStorage.getItem('dropzoneName')||''}catch(e){}
+{const sb=document.querySelector('#mpServer');if(sb){try{sb.value=localStorage.getItem('dropzoneServer')||''}catch(e){}
+ const save=()=>{try{const v=sb.value.trim();if(v)localStorage.setItem('dropzoneServer',v);else localStorage.removeItem('dropzoneServer')}catch(e){}};sb.addEventListener('change',save);sb.addEventListener('input',save);
+ const sync=()=>{sb.style.display=mpName.style.display};sync();new MutationObserver(sync).observe(mpName,{attributes:true,attributeFilter:['style']})}}
 const mpTmpOrigin=new THREE.Vector3(),mpTmpDir=new THREE.Vector3();
 const mpR=v=>Math.round(v*100)/100;
 const mpEsc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -1540,8 +1544,8 @@ function mpJoin(rk){
  try{localStorage.setItem('dropzoneName',mpName.value)}catch(e){}
  startBtn.style.display='none';rankedBtn.style.display='none';mpBtn.style.display='none';rankedMpBtn.style.display='none';mpName.style.display='none';shopBtn.style.display='none';warBtn.style.display='none';mpLobby.style.display='block';
  mpStatus.textContent='Connecting to server…';MP.vote=null;mpVoteUi();mpVoteTally({});
- const help='Could not reach the multiplayer server. Locally: run "node server.js" and open http://localhost:8080. Online: the game server must run on a Node host (not Vercel) and MP_SERVER_URL in game.js must point to it.';
- if(!MP_SERVER_URL&&(location.protocol==='file:'||!location.host)){mpFail(help);return}
+ const help='Could not reach the multiplayer server. Run start-server.bat (or "node server.js") on the host PC and open the address it prints, or type that server address into the SERVER box in the menu.';
+ if(!mpServerUrl()||(location.protocol==='file:'&&!/^wss?:\/\//.test(mpServerUrl()))){mpFail(help);return}
  let ws;
  try{ws=new WebSocket(mpServerUrl())}catch(e){mpFail(help);return}
  MP.ws=ws;try{socRender()}catch(e){}let opened=false;

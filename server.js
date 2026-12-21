@@ -873,6 +873,14 @@ setInterval(() => { // keep-alive: drop silent connections
 
 if (require.main === module) {
   process.on('SIGTERM', shutdownSave); process.on('SIGINT', shutdownSave);
-  loadRemote().then(() => server.listen(PORT, () => console.log(`Dropzone Royale server on http://localhost:${PORT}  (min ${MIN_PLAYERS}, max ${MAX_PLAYERS} players, lobby ${LOBBY_COUNTDOWN_MS / 1000}s)${remoteReady ? ', remote account storage ON' : ''}`)));
+  loadRemote().then(() => server.listen(PORT, () => {
+    console.log(`Dropzone Royale server on http://localhost:${PORT}  (min ${MIN_PLAYERS}, max ${MAX_PLAYERS} players, lobby ${LOBBY_COUNTDOWN_MS / 1000}s)${remoteReady ? ', remote account storage ON' : ''}`);
+    try { // show the addresses other devices on the same network can use
+      const nets = require('os').networkInterfaces(), ips = [];
+      for (const n of Object.values(nets)) for (const i of n || []) if (i.family === 'IPv4' && !i.internal) ips.push(i.address);
+      if (ips.length) console.log('Friends on the same Wi-Fi/network can join at: ' + ips.map(ip => `http://${ip}:${PORT}`).join('   '));
+      console.log('Accounts are saved to ' + DATA_FILE);
+    } catch (e) {}
+  }));
 }
 module.exports = { server };
