@@ -13,9 +13,26 @@
 // used the old server.
 (function () {
   'use strict';
-  const PREFIX = 'dzroyale-v1-';       // change this if you fork the game, so your rooms don't mix with others
+  const PREFIX = 'dzroyale-v2-';       // change this if you fork the game, so your rooms don't mix with others
   const cleanCode = c => String(c || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
   const nets = new Map();
+  const PEER_OPTS = { debug: 0, config: { iceServers: [
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+    { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }
+  ] } };
+  // Can this tab make direct connections at all? (Embedded previews, some browsers and locked-down networks can't.)
+  // A tab that can't must never become the host, or everyone else would wait on it forever.
+  let rtcCheck = null;
+  function rtcWorks() {
+    if (!rtcCheck) rtcCheck = new Promise(res => {
+      let pc; try { pc = new RTCPeerConnection(PEER_OPTS.config); pc.createDataChannel('t'); } catch (e) { return res(false); }
+      const done = ok => { try { pc.close(); } catch (e) {} res(ok); };
+      const t = setTimeout(() => done(false), 5000);
+      pc.onicecandidate = e => { if (e.candidate) { clearTimeout(t); done(true); } };
+      pc.createOffer().then(o => pc.setLocalDescription(o)).catch(() => { clearTimeout(t); done(false); });
+    });
+    return rtcCheck;
+  }
 
   class Net {
     constructor(code) {
@@ -27,10 +44,12 @@
     fail(why) { this.failed = true; RoomNet.lastError = why; if (this.client) this.client._closed(); }
 
     // Try to become the host by taking the room's host id. If someone already has it, join them.
-    claim() {
+    async claim() {
       if (!window.Peer) return this.fail('the multiplayer library did not load (check your internet connection or ad blocker)');
-      this.role = null; this.status = 'Looking for a host…';
-      const p = new Peer(this.hostId, { debug: 0 }); this.peer = p; let opened = false;
+      this.role = null; this.status = 'Checking your connection…';
+      if (!(await rtcWorks())) return this.fail('this browser window cannot make direct connections. Open the game in a normal browser tab (Chrome, Edge, Firefox or Safari), not inside another app');
+      this.status = 'Looking for a host…';
+      const p = new Peer(this.hostId, PEER_OPTS); this.peer = p; let opened = false;
       p.on('open', () => { opened = true; this.becomeHost(); });
       p.on('error', e => {
         if (this.peer !== p) return;
@@ -41,7 +60,7 @@
     }
     join() {
       this.role = 'client'; this.status = 'Host found. Connecting…';
-      const p = new Peer({ debug: 0 }); this.peer = p;
+      const p = new Peer(PEER_OPTS); this.peer = p;
       p.on('open', () => { if (this.client) this.client._attach(); });
       p.on('error', e => {
         if (this.peer !== p) return;
@@ -96,7 +115,7 @@
       this.onopen = this.onmessage = this.onclose = this.onerror = null;
       if (net.client) net.client._closed();
       net.client = this;
-      this.giveUp = setTimeout(() => { if (this.readyState === 0) { RoomNet.lastError = RoomNet.lastError || 'no host answered within 45 seconds'; this._closed(); } }, 45000);
+      this.giveUp = setTimeout(() => { if (this.readyState === 0) { RoomNet.lastError = RoomNet.lastError || 'no host answered within 50 seconds'; this._closed(); } }, 50000);
       if (net.failed) setTimeout(() => this._closed(), 0);
       else this._attach();
     }
@@ -111,6 +130,16 @@
         }, 0);
       } else if (n.role === 'client' && n.peer && n.peer.open && !this.dc) {
         const dc = n.peer.connect(n.hostId, { reliable: true }); this.dc = dc;
+        this.tries = (this.tries || 0) + 1;
+        if (this.tries > 1) n.status = 'Connecting to the host… (try ' + this.tries + ' of 4)';
+        clearTimeout(this.openT);
+        this.openT = setTimeout(() => { // the host exists but no direct connection could be made
+          if (this.dc !== dc || dc.open) return;
+          this.dc = null; try { dc.close(); } catch (e) {}
+          if (this.tries < 4) this._attach();
+          else { RoomNet.lastError = 'could not connect to the host. The host must have the game open in a normal browser tab (not inside Claude or another app). Or try a different room code'; this._closed(); }
+        }, 9000);
+        dc.on('open', () => { clearTimeout(this.openT); this.tries = 0; });
         dc.on('data', d => { if (this.dc === dc) this.recv(typeof d === 'string' ? JSON.parse(d) : d); });
         dc.on('close', () => { if (this.dc === dc) { this.dc = null; this._hostLost(); } });
         dc.on('error', () => {});
@@ -159,7 +188,7 @@
     }
     _closed() {
       if (this.readyState === 3) return;
-      this.readyState = 3; clearTimeout(this.giveUp);
+      this.readyState = 3; clearTimeout(this.giveUp); clearTimeout(this.openT);
       const dc = this.dc; this.dc = null; if (dc) try { dc.close(); } catch (e) {}
       if (this.net.client === this) this.net.client = null;
       if (this.onclose) this.onclose({});
