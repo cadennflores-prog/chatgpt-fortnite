@@ -11,6 +11,9 @@ HOW ONLINE PLAY WORKS
 - The first player in a room automatically runs the game server inside their own browser tab
   (hostserver.js). Everyone else connects straight to them (WebRTC through PeerJS).
 - The free PeerJS service (0.peerjs.com) is only used so players can find each other.
+- If two players' routers block a direct connection, the game automatically switches to a free public
+  relay (HiveMQ / EMQX MQTT brokers) for that player. It adds a little delay but always connects.
+  Note: relayed messages pass through those public services, so don't put anything private in names.
 - If the host leaves while everyone is still in the lobby, another player takes over automatically.
   If the host closes the game DURING a match, that match ends.
 - Some school / work networks block peer-to-peer connections; home Wi-Fi and phones are usually fine.

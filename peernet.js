@@ -16,6 +16,10 @@
   const PREFIX = 'dzroyale-v2-';       // change this if you fork the game, so your rooms don't mix with others
   const cleanCode = c => String(c || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
   const nets = new Map();
+  // Backup path when two players' routers won't allow a direct connection: game messages go through a free
+  // public MQTT relay instead (about 80 ms each way). The host listens on both; a player uses the first that works.
+  const RELAYS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
+  const DIRECT_WAIT = 7000; // ms to wait for a direct connection before using the relay
   const PEER_OPTS = { debug: 0, config: { iceServers: [
     { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
     { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }
@@ -37,6 +41,7 @@
   class Net {
     constructor(code) {
       this.code = code; this.hostId = PREFIX + (code || 'public');
+      this.topic = 'dzroyale/v2/' + (code || 'public'); this.rconns = new Map(); this.relays = null;
       this.role = null; this.peer = null; this.conns = new Map(); this.client = null; this.localConn = null;
       this.attempts = 0; this.silent = 0; this.rehosting = false; this.failed = false; this.status = 'Looking for the room…';
       this.claim();
@@ -102,12 +107,55 @@
         dc.on('close', () => { const c = dc._c; if (c) { dc._c = null; if (this.conns.get(dc.peer) === dc) this.conns.delete(dc.peer); DZHostServer.disconnect(c); } });
         dc.on('error', () => {});
       });
+      this.startRelays();
       if (this.client) this.client._attach();
+    }
+    startRelays() {
+      if (this.relays || !window.mqtt) return;
+      this.relays = [];
+      for (const url of RELAYS) {
+        try {
+          const mq = mqtt.connect(url, { reconnectPeriod: 4000, connectTimeout: 8000, clean: true });
+          mq.on('connect', () => mq.subscribe(this.topic + '/h'));
+          mq.on('message', (t, buf) => this.relayIn(mq, buf.toString()));
+          mq.on('error', () => {});
+          this.relays.push(mq);
+        } catch (e) {}
+      }
+      setInterval(() => { // keep relay players alive, drop the silent ones
+        const now = Date.now();
+        for (const [key, r] of this.rconns) {
+          if (now - r.last > 12000) { this.rconns.delete(key); DZHostServer.disconnect(r.c); continue; }
+          r.mq.publish(this.topic + '/c/' + r.f, '{"t":"_ping"}');
+        }
+      }, 3000);
+    }
+    relayIn(mq, txt) {
+      if (this.role !== 'host') return;
+      let d; try { d = JSON.parse(txt); } catch (e) { return; }
+      if (!d || typeof d.f !== 'string' || typeof d.m !== 'string' || !/^[a-z0-9]{6,16}$/.test(d.f)) return;
+      const key = 'mq:' + d.f; let r = this.rconns.get(key);
+      if (d.m === '_open') {
+        if (r) DZHostServer.disconnect(r.c);
+        r = { mq, f: d.f, last: Date.now(), c: null }; this.rconns.set(key, r);
+        r.c = DZHostServer.connect(key);
+        return;
+      }
+      if (!r) return;
+      r.last = Date.now();
+      if (d.m === '_close') { this.rconns.delete(key); DZHostServer.disconnect(r.c); }
+      else if (d.m !== '_ping') DZHostServer.message(r.c, d.m);
     }
     // The server's send(). The host's own player gets messages directly, everyone else over WebRTC.
     serverSend(c, text) {
       if (c.peer === 'local') {
         setTimeout(() => { const cl = this.client; if (cl && this.localConn === c) text === null ? cl._closed() : cl.recv(JSON.parse(text)); }, 0);
+        return;
+      }
+      if (c.peer.startsWith('mq:')) {
+        const r = this.rconns.get(c.peer); if (!r) return;
+        if (text === null) { this.rconns.delete(c.peer); r.mq.publish(this.topic + '/c/' + r.f, '{"t":"_bye"}'); return; }
+        r.mq.publish(this.topic + '/c/' + r.f, text);
         return;
       }
       const dc = this.conns.get(c.peer); if (!dc) return;
@@ -139,21 +187,45 @@
         }, 0);
       } else if (n.role === 'client' && n.peer && n.peer.open && !this.dc) {
         const dc = n.peer.connect(n.hostId, { reliable: true }); this.dc = dc;
-        this.tries = (this.tries || 0) + 1;
-        if (this.tries > 1) n.status = 'Connecting to the host… (try ' + this.tries + ' of 4)';
         clearTimeout(this.openT);
-        this.openT = setTimeout(() => { // the host exists but no direct connection could be made
+        this.openT = setTimeout(() => { // the host exists but the routers won't allow a direct connection
           if (this.dc !== dc || dc.open) return;
           this.dc = null; try { dc.close(); } catch (e) {}
-          if (this.tries < 4) this._attach();
-          else { RoomNet.lastError = 'could not connect to the host. The host must have the game open in a normal browser tab (not inside Claude or another app). Or try a different room code'; this._closed(); }
-        }, 9000);
-        dc.on('open', () => { clearTimeout(this.openT); this.tries = 0; });
+          this._attachRelay(0);
+        }, DIRECT_WAIT);
+        dc.on('open', () => { clearTimeout(this.openT); });
         dc.on('data', d => { if (this.dc === dc) this.recv(typeof d === 'string' ? JSON.parse(d) : d); });
         dc.on('close', () => { if (this.dc === dc) { this.dc = null; this._hostLost(); } });
         dc.on('error', () => {});
       }
     }
+    _attachRelay(i) {
+      const n = this.net;
+      if (this.readyState === 3) return;
+      if (!window.mqtt || i >= RELAYS.length) { RoomNet.lastError = 'could not connect to the host, directly or through the relay. Make sure the host has the game open in a normal browser tab, or try a different room code'; this._closed(); return; }
+      n.status = 'Direct connection blocked by a router. Connecting through the relay…';
+      this.rid = this.rid || Math.random().toString(36).slice(2, 12).replace(/[^a-z0-9]/g, '') + 'x';
+      let mq, ok = false;
+      try { mq = mqtt.connect(RELAYS[i], { reconnectPeriod: 0, connectTimeout: 8000, clean: true }); } catch (e) { return this._attachRelay(i + 1); }
+      this.mq = mq;
+      mq.on('connect', () => {
+        ok = true;
+        mq.subscribe(n.topic + '/c/' + this.rid, () => {
+          this._mqSend('_open'); this.mqLast = Date.now();
+          clearInterval(this.mqTimer);
+          this.mqTimer = setInterval(() => {
+            if (this.mq !== mq) return clearInterval(this.mqTimer);
+            this._mqSend('_ping');
+            if (Date.now() - this.mqLast > 12000) { this._dropRelay(); this._hostLost(); } // the host stopped answering
+          }, 3000);
+        });
+      });
+      mq.on('message', (t, buf) => { if (this.mq !== mq) return; this.mqLast = Date.now(); let m; try { m = JSON.parse(buf.toString()); } catch (e) { return; } this.recv(m); });
+      mq.on('error', () => {});
+      mq.on('close', () => { if (this.mq !== mq) return; if (!ok) { this._dropRelay(); this._attachRelay(i + 1); } });
+    }
+    _mqSend(m) { if (this.mq) try { this.mq.publish(this.net.topic + '/h', JSON.stringify({ f: this.rid, m })); } catch (e) {} }
+    _dropRelay() { clearInterval(this.mqTimer); const mq = this.mq; this.mq = null; if (mq) try { mq.end(true); } catch (e) {} }
     send(text) {
       if (this.readyState !== 1) return;
       let m; try { m = JSON.parse(text); } catch (e) { return; }
@@ -164,6 +236,7 @@
     _send(text) {
       const n = this.net;
       if (n.role === 'host') setTimeout(() => { if (n.localConn && n.client === this) DZHostServer.message(n.localConn, text); }, 0);
+      else if (this.mq) this._mqSend(text);
       else if (this.dc && this.dc.open) { try { this.dc.send(text); } catch (e) {} }
     }
     close() {
@@ -171,10 +244,12 @@
       const n = this.net;
       if (n.role === 'host' && n.localConn) { const c = n.localConn; n.localConn = null; DZHostServer.disconnect(c); }
       const dc = this.dc; this.dc = null; if (dc) try { dc.close(); } catch (e) {}
+      if (this.mq) { this._mqSend('_close'); setTimeout(() => this._dropRelay(), 300); }
       this._closed();
     }
     recv(m) {
-      if (this.readyState === 3) return;
+      if (this.readyState === 3 || !m || m.t === '_ping') return;
+      if (m.t === '_bye') { this._closed(); return; }
       if (m.t === 'hello') {
         const first = this.readyState === 0;
         this.connId = m.id; this.readyState = 1; clearTimeout(this.giveUp);
@@ -192,12 +267,13 @@
     _hostLost() {
       if (this.readyState === 3) return;
       if (this.inMatch) { this._closed(); return; } // the match lived on the old host
-      this.dc = null; this.connId = 0;
+      this.dc = null; this.connId = 0; this._dropRelay();
       this.net.rehost();
     }
     _closed() {
       if (this.readyState === 3) return;
       this.readyState = 3; clearTimeout(this.giveUp); clearTimeout(this.openT);
+      if (this.mq) setTimeout(() => this._dropRelay(), 400);
       const dc = this.dc; this.dc = null; if (dc) try { dc.close(); } catch (e) {}
       if (this.net.client === this) this.net.client = null;
       if (this.onclose) this.onclose({});
