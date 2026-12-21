@@ -11,6 +11,8 @@
 // behaves like a WebSocket, so game.js uses it exactly as it used the old server.
 (function () {
   'use strict';
+  // Only inside claude.ai. Anywhere else (Vercel, your own site...) peernet.js handles online play instead.
+  if (!window.claude || typeof window.claude.use !== 'function') return;
   const BUDGET = 3300;   // bytes of queued messages per tab (presence holds 4 KiB)
   const WINDOW = 1500;   // ms a message stays in the queue
   const FLUSH_MS = 45;
